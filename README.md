@@ -16,6 +16,8 @@ If either host port is occupied, set `DOCKER_HTTP_PORT` or `DOCKER_VITE_PORT` be
 
 Vercel detects `Dockerfile.vercel` at the project root. The image runs the release binary with prebuilt Vite assets and listens on `PORT`, which defaults to `80`. [Vercel container deployment guide](https://vercel.com/kb/guide/docker)
 
+Connect this repository through Vercel for GitHub and set the Production branch to `main`. Vercel builds each push to `main` automatically. Require the `CI Gate` GitHub check in Vercel Deployment Checks to release the build after CI passes. Also require `CI Gate` and pull requests in the GitHub ruleset for `main`. Require branches to be up to date or use a merge queue. [Vercel Git integration](https://vercel.com/docs/git/vercel-for-github) · [Vercel Deployment Checks](https://vercel.com/docs/deployment-checks)
+
 Connect a PostgreSQL integration such as Neon to the Vercel project. The app reads `DATABASE_URL` at runtime. Neon supplies that variable when connected. Set `APP_KEY` to a generated key for the target environment and `APP_URL` to the HTTPS URL you will use to access it. Laravel checks the request host against `APP_URL` in production. [Postgres on Vercel](https://vercel.com/docs/postgres) · [Neon on Vercel](https://vercel.com/marketplace/neon)
 
 Run migrations once against the target database before serving traffic. For Neon, use the direct connection string (`DATABASE_URL_UNPOOLED`) as `DATABASE_URL` for this command. Export the target environment's `DATABASE_URL` and `APP_KEY` in your shell before running the migration.
@@ -25,6 +27,12 @@ docker build -f Dockerfile.vercel -t laravel-vercel .
 docker run --rm laravel-vercel /usr/local/bin/laravel-app key:generate --show
 docker run --rm -e DATABASE_URL -e APP_KEY laravel-vercel /usr/local/bin/laravel-app migrate --force
 ```
+
+## Continuous integration
+
+GitHub Actions runs for PRs targeting `main`, merge queues, and pushes to `main`. A new push cancels the previous CI run for the same PR or branch. Rust and TypeScript run lint, formatting checks, and unit tests in parallel. Once both pass, integration builds production frontend assets, runs the HTTP tests against PostgreSQL, and checks `Dockerfile.vercel`.
+
+CI runs each suite only when it lacks a successful result for the exact set of inputs. The keys include source paths and content, lockfiles, and the workflow, so unrelated changes reuse verified results. On a cache miss the affected crate or frontend project runs as a unit because lint, type checking, and tests can depend on unchanged files. The first run or an expired cache reruns the corresponding suite. GitHub scopes PR caches to that PR, so the first push to `main` with new inputs verifies them in the production branch's cache scope.
 
 ## About Laravel
 

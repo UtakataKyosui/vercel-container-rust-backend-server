@@ -1,21 +1,168 @@
 name: CI
 
 on:
-    push:
-        branches: [main, master, 0.x]
     pull_request:
+        branches: [main]
+    push:
+        branches: [main]
+    merge_group:
 
 permissions:
     contents: read
 
+defaults:
+    run:
+        shell: bash
+
 concurrency:
-    group: ${{ github.workflow }}-${{ github.ref }}
-    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: true
+
+env:
+    NODE_VERSION: '26.14.0'
+    RUST_VERSION: '1.100.1'
+    CARGO_TERM_COLOR: always
+    CARGO_INCREMENTAL: '0'
+    CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
 
 jobs:
+    inputs:
+        name: Check for reusable results
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        outputs:
+            rust-key: ${{ steps.keys.outputs.rust }}
+            typescript-key: ${{ steps.keys.outputs.typescript }}
+            integration-key: ${{ steps.keys.outputs.integration }}
+            rust-hit: ${{ steps.rust.outputs.cache-hit }}
+            typescript-hit: ${{ steps.typescript.outputs.cache-hit }}
+            integration-hit: ${{ steps.integration.outputs.cache-hit }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            - name: Fingerprint tracked inputs
+              id: keys
+              env:
+                  PLATFORM: ${{ runner.os }}-${{ runner.arch }}
+              run: |
+                  rust_paths=(Cargo.toml Cargo.lock build.rs rustfmt.toml .cargo src database tests)
+                  typescript_paths=(package.json package-lock.json tsconfig.json vite.config.ts .npmrc resources/js resources/css resources/images public)
+
+                  fingerprint() {
+                    local suite="$1"
+                    shift
+                    local digest
+                    # Include paths, modes, and blob IDs so renames and deletions invalidate a result.
+                    digest=$(git ls-tree -rz HEAD -- .github/workflows/ci.yml .gitattributes "$@" | sha256sum | cut -d ' ' -f 1)
+                    echo "$suite=ci-result-$suite-$PLATFORM-$digest" >> "$GITHUB_OUTPUT"
+                  }
+
+                  fingerprint rust "${rust_paths[@]}"
+                  fingerprint typescript "${typescript_paths[@]}"
+                  fingerprint integration "${rust_paths[@]}" "${typescript_paths[@]}" resources/views Dockerfile.vercel .dockerignore vercel.json
+
+            - uses: actions/cache/restore@v5
+              id: rust
+              with:
+                  key: ${{ steps.keys.outputs.rust }}
+                  path: ${{ runner.temp }}/rust-passed
+                  lookup-only: true
+
+            - uses: actions/cache/restore@v5
+              id: typescript
+              with:
+                  key: ${{ steps.keys.outputs.typescript }}
+                  path: ${{ runner.temp }}/typescript-passed
+                  lookup-only: true
+
+            - uses: actions/cache/restore@v5
+              id: integration
+              with:
+                  key: ${{ steps.keys.outputs.integration }}
+                  path: ${{ runner.temp }}/integration-passed
+                  lookup-only: true
+
     rust:
         name: Rust
-        runs-on: ubuntu-latest
+        needs: inputs
+        if: needs.inputs.outputs.rust-hit != 'true'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 25
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            - uses: dtolnay/rust-toolchain@master
+              with:
+                  toolchain: ${{ env.RUST_VERSION }}
+                  components: rustfmt, clippy
+
+            - name: Check formatting
+              run: cargo fmt --check
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  shared-key: ci
+
+            - name: Lint
+              run: cargo clippy --locked --all-targets -- -D warnings
+
+            - name: Run unit tests
+              run: cargo test --locked --lib --bins
+
+            - name: Record success
+              run: touch "$RUNNER_TEMP/rust-passed"
+
+            - uses: actions/cache/save@v5
+              with:
+                  key: ${{ needs.inputs.outputs.rust-key }}
+                  path: ${{ runner.temp }}/rust-passed
+
+    typescript:
+        name: TypeScript
+        needs: inputs
+        if: needs.inputs.outputs.typescript-hit != 'true'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: ${{ env.NODE_VERSION }}
+                  cache: npm
+
+            - run: npm ci
+            - name: Lint and check formatting
+              run: npm run check -- resources/js resources/css vite.config.ts package.json tsconfig.json
+            - name: Typecheck
+              run: npm run types:check
+            - name: Run unit tests
+              run: npm test
+
+            - name: Record success
+              run: touch "$RUNNER_TEMP/typescript-passed"
+
+            - uses: actions/cache/save@v5
+              with:
+                  key: ${{ needs.inputs.outputs.typescript-key }}
+                  path: ${{ runner.temp }}/typescript-passed
+
+    integration:
+        name: Integration
+        needs: [inputs, rust, typescript]
+        if: >-
+            ${{ !cancelled() && needs.inputs.result == 'success' &&
+                (needs.rust.result == 'success' || (needs.rust.result == 'skipped' && needs.inputs.outputs.rust-hit == 'true')) &&
+                (needs.typescript.result == 'success' || (needs.typescript.result == 'skipped' && needs.inputs.outputs.typescript-hit == 'true')) &&
+                needs.inputs.outputs.integration-hit != 'true' }}
+        runs-on: ubuntu-24.04
+        timeout-minutes: 30
         services:
             postgres:
                 image: postgres:18-alpine
@@ -25,55 +172,78 @@ jobs:
                 ports:
                     - 5432:5432
                 options: >-
-                    --health-cmd "pg_isready -U postgres"
+                    --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d laravel"
                     --health-interval 5s
                     --health-timeout 5s
                     --health-retries 10
         env:
-            CARGO_TERM_COLOR: always
-            CARGO_INCREMENTAL: 0
-            # Override .cargo/config.toml's shared local build-dir for rust-cache...
-            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
             DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
         steps:
             - uses: actions/checkout@v7
-
-            - uses: dtolnay/rust-toolchain@stable
               with:
-                  components: rustfmt, clippy
-
-            - name: Check formatting
-              run: cargo fmt --check
-
-            - uses: Swatinem/rust-cache@v2
-              with:
-                  cache-on-failure: true
-
-            - name: Lint
-              run: cargo clippy --all-targets -- -D warnings
-
-            - name: Test
-              run: cargo test
-
-    frontend:
-        name: Frontend
-        runs-on: ubuntu-latest
-        steps:
-            - uses: actions/checkout@v7
+                  persist-credentials: false
 
             - uses: actions/setup-node@v7
               with:
-                  node-version: 24
+                  node-version: ${{ env.NODE_VERSION }}
                   cache: npm
+            - uses: dtolnay/rust-toolchain@master
+              with:
+                  toolchain: ${{ env.RUST_VERSION }}
+                  components: rustfmt, clippy
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  shared-key: ci
 
-            - name: Install dependencies
-              run: npm ci
+            - run: npm ci
+            - name: Build production assets
+              run: |
+                  npm run build
+                  test -s public/build/manifest.json
+            - name: Run HTTP and PostgreSQL integration tests
+              run: cargo test --locked --test '*'
+            - name: Check Vercel Dockerfile
+              run: docker build --check -f Dockerfile.vercel .
 
-            - name: Typecheck
-              run: npm run types:check
+            - name: Record success
+              run: touch "$RUNNER_TEMP/integration-passed"
 
-            - name: Lint and format
-              run: npm run check
+            - uses: actions/cache/save@v5
+              with:
+                  key: ${{ needs.inputs.outputs.integration-key }}
+                  path: ${{ runner.temp }}/integration-passed
 
-            - name: Build assets
-              run: npm run build
+    gate:
+        name: CI Gate
+        needs: [inputs, rust, typescript, integration]
+        if: always()
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        steps:
+            - name: Require successful or cached checks
+              env:
+                  INPUTS_RESULT: ${{ needs.inputs.result }}
+                  RUST_RESULT: ${{ needs.rust.result }}
+                  RUST_HIT: ${{ needs.inputs.outputs.rust-hit }}
+                  TYPESCRIPT_RESULT: ${{ needs.typescript.result }}
+                  TYPESCRIPT_HIT: ${{ needs.inputs.outputs.typescript-hit }}
+                  INTEGRATION_RESULT: ${{ needs.integration.result }}
+                  INTEGRATION_HIT: ${{ needs.inputs.outputs.integration-hit }}
+              run: |
+                  if [[ "$INPUTS_RESULT" != success ]]; then
+                    echo "::error::Unable to determine CI inputs ($INPUTS_RESULT)"
+                    exit 1
+                  fi
+
+                  require_passed() {
+                    local suite="$1" result="$2" cache_hit="$3"
+                    if [[ "$result" == success || ( "$result" == skipped && "$cache_hit" == true ) ]]; then
+                      return 0
+                    fi
+                    echo "::error::$suite did not pass ($result)"
+                    return 1
+                  }
+
+                  require_passed Rust "$RUST_RESULT" "$RUST_HIT"
+                  require_passed TypeScript "$TYPESCRIPT_RESULT" "$TYPESCRIPT_HIT"
+                  require_passed Integration "$INTEGRATION_RESULT" "$INTEGRATION_HIT"
