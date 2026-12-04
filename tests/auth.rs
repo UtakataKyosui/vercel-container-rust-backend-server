@@ -48,3 +48,12 @@ async fn login_and_logout_control_access_to_the_workspace(app: Application) -> l
 
     Ok(())
 }
+
+#[laravel::test]
+async fn redirects_use_https_behind_a_tls_terminating_proxy(app: Application) {
+    let response = app.get("/workspace").header("x-forwarded-proto", "https").await;
+
+    response.assert_redirect();
+    let location = response.header("location").expect("redirect has a location");
+    assert!(location.starts_with("https://"), "unexpected location: {location}");
+}
