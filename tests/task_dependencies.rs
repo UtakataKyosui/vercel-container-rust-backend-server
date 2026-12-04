@@ -252,3 +252,50 @@ async fn items_reject_duplicates_and_foreign_records(app: Application) -> larave
 
     Ok(())
 }
+
+#[laravel::test]
+async fn concurrent_opposite_prerequisites_cannot_form_a_cycle(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let first = task(&owner, "一つ目").await?;
+    let second = task(&owner, "二つ目").await?;
+
+    let (forward, backward) = tokio::join!(
+        app.post(format!("/tasks/{}/prerequisites", first.id))
+            .acting_as(&owner)
+            .form([("prerequisite_id", second.id.to_string())]),
+        app.post(format!("/tasks/{}/prerequisites", second.id))
+            .acting_as(&owner)
+            .form([("prerequisite_id", first.id.to_string())]),
+    );
+
+    let rejected = [&forward, &backward]
+        .into_iter()
+        .filter(|response| response.status() == 422)
+        .count();
+    assert_eq!(rejected, 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn concurrent_duplicate_prerequisites_are_rejected_with_422(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let apply = task(&owner, "申請する").await?;
+    let print = task(&owner, "書類を印刷する").await?;
+    let url = format!("/tasks/{}/prerequisites", apply.id);
+
+    let (first, second) = tokio::join!(
+        app.post(&url)
+            .acting_as(&owner)
+            .form([("prerequisite_id", print.id.to_string())]),
+        app.post(&url)
+            .acting_as(&owner)
+            .form([("prerequisite_id", print.id.to_string())]),
+    );
+
+    let rejected = [&first, &second]
+        .into_iter()
+        .filter(|response| response.status() == 422)
+        .count();
+    assert_eq!(rejected, 1);
+    Ok(())
+}
