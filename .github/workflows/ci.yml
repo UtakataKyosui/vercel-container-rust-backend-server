@@ -143,6 +143,9 @@ jobs:
             - name: Typecheck
               run: npm run types:check
             - name: Run unit tests
+              env:
+                  # Vitest loads Vite in serve mode without starting the HMR server.
+                  LARAVEL_BYPASS_ENV_CHECK: '1'
               run: npm test
 
             - name: Record success
