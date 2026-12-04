@@ -3,7 +3,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
-use crate::models::{Task, User};
+use crate::models::{Item, Task, User};
 
 #[laravel::input(fills = Task)]
 #[validate(authenticated)]
@@ -36,7 +36,33 @@ pub async fn store(
 
 pub async fn edit(Authenticated(user): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Page> {
     let task = Task::find_for_user(user.id, id).await?;
-    Ok(inertia::render("Tasks/Edit", props! { task }))
+    let prerequisites = task.prerequisites().await?;
+    let required_items = task.required_items().await?;
+
+    let blocked = task.dependent_ids().await?;
+    let available_prerequisites = Task::query()
+        .filter(Task::user_id.eq(user.id) & Task::id.ne(task.id))
+        .order_by(Task::id.asc())
+        .get()
+        .await?
+        .into_iter()
+        .filter(|candidate| {
+            !blocked.contains(&candidate.id) && prerequisites.iter().all(|linked| linked.id != candidate.id)
+        })
+        .collect::<Vec<_>>();
+    let available_items = Item::query()
+        .filter(Item::user_id.eq(user.id))
+        .order_by(Item::id.asc())
+        .get()
+        .await?
+        .into_iter()
+        .filter(|candidate| required_items.iter().all(|linked| linked.id != candidate.id))
+        .collect::<Vec<_>>();
+
+    Ok(inertia::render(
+        "Tasks/Edit",
+        props! { task, prerequisites, available_prerequisites, required_items, available_items },
+    ))
 }
 
 pub async fn update(

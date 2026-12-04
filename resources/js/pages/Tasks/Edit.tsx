@@ -1,14 +1,23 @@
 import { Form, Link } from '@inertiajs/react';
+import { Check, RotateCcw, X } from 'lucide-react';
 
 import { FormField } from '@/components/form-field';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Workspace } from '@/layouts/Workspace';
 
+type TaskSummary = { id: number; title: string; completed: boolean };
+type ItemSummary = { id: number; name: string };
+type RequiredItem = ItemSummary & { prepared: boolean };
+
 type Props = {
     task: { id: number; title: string };
+    prerequisites: TaskSummary[];
+    available_prerequisites: TaskSummary[];
+    required_items: RequiredItem[];
+    available_items: ItemSummary[];
 };
 
-export default function Edit({ task }: Props) {
+export default function Edit({ task, prerequisites, available_prerequisites, required_items, available_items }: Props) {
     return (
         <Workspace title="タスクを編集">
             <Form action={`/tasks/${task.id}`} method="put" className="grid gap-4 rounded-xl border bg-card p-4 sm:p-5">
@@ -32,6 +41,182 @@ export default function Edit({ task }: Props) {
                     </>
                 )}
             </Form>
+
+            <section aria-labelledby="prerequisites-heading" className="grid gap-3">
+                <h2 id="prerequisites-heading" className="text-lg font-semibold">
+                    先行タスク
+                </h2>
+                {prerequisites.length === 0 ? (
+                    <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
+                        先行タスクはありません。
+                    </p>
+                ) : (
+                    <ul aria-label="先行タスク" className="divide-y rounded-xl border bg-card">
+                        {prerequisites.map((prerequisite) => (
+                            <li key={prerequisite.id} className="flex items-center justify-between gap-3 p-4 sm:px-5">
+                                <div className="grid min-w-0 gap-1">
+                                    <p className="font-medium break-words">{prerequisite.title}</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        {prerequisite.completed ? '完了' : '未完了'}
+                                    </p>
+                                </div>
+                                <RemoveButton
+                                    action={`/tasks/${task.id}/prerequisites/${prerequisite.id}`}
+                                    label={`${prerequisite.title}を先行タスクから外す`}
+                                />
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {available_prerequisites.length > 0 && (
+                    <Form
+                        action={`/tasks/${task.id}/prerequisites`}
+                        method="post"
+                        options={{ preserveScroll: true }}
+                        resetOnSuccess
+                        className="grid gap-3 rounded-xl border bg-card p-4 sm:p-5"
+                    >
+                        {({ errors, processing }) => (
+                            <>
+                                <Select
+                                    name="prerequisite_id"
+                                    label="先行タスクを追加"
+                                    error={errors.prerequisite_id}
+                                    options={available_prerequisites.map(({ id, title }) => ({ id, label: title }))}
+                                />
+                                <Button type="submit" disabled={processing} className="justify-self-start">
+                                    追加
+                                </Button>
+                            </>
+                        )}
+                    </Form>
+                )}
+            </section>
+
+            <section aria-labelledby="items-heading" className="grid gap-3">
+                <h2 id="items-heading" className="text-lg font-semibold">
+                    必要なアイテム
+                </h2>
+                {required_items.length === 0 ? (
+                    <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
+                        必要なアイテムはありません。
+                    </p>
+                ) : (
+                    <ul aria-label="必要なアイテム" className="divide-y rounded-xl border bg-card">
+                        {required_items.map((item) => (
+                            <li
+                                key={item.id}
+                                className="flex flex-wrap items-center justify-between gap-3 p-4 sm:flex-nowrap sm:px-5"
+                            >
+                                <div className="grid min-w-0 gap-1">
+                                    <p className="font-medium break-words">{item.name}</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        {item.prepared ? '準備済み' : '未準備'}
+                                    </p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-2">
+                                    <Form
+                                        action={`/tasks/${task.id}/items/${item.id}/preparation`}
+                                        method={item.prepared ? 'delete' : 'put'}
+                                        options={{ preserveScroll: true }}
+                                    >
+                                        {({ processing }) => (
+                                            <Button
+                                                type="submit"
+                                                variant="outline"
+                                                disabled={processing}
+                                                aria-label={`${item.name}を${item.prepared ? '未準備に戻す' : '準備済みにする'}`}
+                                            >
+                                                {item.prepared ? <RotateCcw aria-hidden /> : <Check aria-hidden />}
+                                                {item.prepared ? '未準備に戻す' : '準備済みにする'}
+                                            </Button>
+                                        )}
+                                    </Form>
+                                    <RemoveButton
+                                        action={`/tasks/${task.id}/items/${item.id}`}
+                                        label={`${item.name}を必要なアイテムから外す`}
+                                    />
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {available_items.length > 0 && (
+                    <Form
+                        action={`/tasks/${task.id}/items`}
+                        method="post"
+                        options={{ preserveScroll: true }}
+                        resetOnSuccess
+                        className="grid gap-3 rounded-xl border bg-card p-4 sm:p-5"
+                    >
+                        {({ errors, processing }) => (
+                            <>
+                                <Select
+                                    name="item_id"
+                                    label="アイテムを追加"
+                                    error={errors.item_id}
+                                    options={available_items.map(({ id, name }) => ({ id, label: name }))}
+                                />
+                                <Button type="submit" disabled={processing} className="justify-self-start">
+                                    追加
+                                </Button>
+                            </>
+                        )}
+                    </Form>
+                )}
+            </section>
         </Workspace>
+    );
+}
+
+function RemoveButton({ action, label }: { action: string; label: string }) {
+    return (
+        <Form action={action} method="delete" options={{ preserveScroll: true }}>
+            {({ processing }) => (
+                <Button type="submit" variant="ghost" disabled={processing} aria-label={label}>
+                    <X aria-hidden />
+                    外す
+                </Button>
+            )}
+        </Form>
+    );
+}
+
+function Select({
+    name,
+    label,
+    error,
+    options,
+}: {
+    name: string;
+    label: string;
+    error?: string;
+    options: { id: number; label: string }[];
+}) {
+    return (
+        <div className="grid gap-1.5">
+            <label className="text-sm font-medium" htmlFor={name}>
+                {label}
+            </label>
+            <select
+                id={name}
+                name={name}
+                required
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? `${name}-error` : undefined}
+                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 aria-invalid:border-destructive"
+            >
+                {options.map((option) => (
+                    <option key={option.id} value={option.id}>
+                        {option.label}
+                    </option>
+                ))}
+            </select>
+            {error && (
+                <p id={`${name}-error`} role="alert" className="text-sm text-destructive">
+                    {error}
+                </p>
+            )}
+        </div>
     );
 }
