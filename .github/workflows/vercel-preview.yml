@@ -26,7 +26,6 @@ permissions:
 jobs:
     preview:
         name: Build Vercel container
-        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
         runs-on: ubuntu-24.04
         timeout-minutes: 30
         permissions:
@@ -123,6 +122,14 @@ jobs:
                   {
                     printf 'Preview: %s\nImage: %s\n' "$preview_url" "$image"
                   } >> "$GITHUB_STEP_SUMMARY"
-                  printf 'x-vercel-protection-bypass: %s\n' "$VERCEL_AUTOMATION_BYPASS_SECRET" |
-                    curl --fail --silent --show-error --header @- "$preview_url/up" |
-                    grep -F 'Application up'
+                  response="$deploy_dir/health.html"
+                  status=$(printf 'x-vercel-protection-bypass: %s\n' "$VERCEL_AUTOMATION_BYPASS_SECRET" |
+                    curl --silent --show-error --header @- --output "$response" \
+                      --write-out '%{http_code}' "$preview_url/up")
+                  if [[ "$status" == 401 && -z "$VERCEL_AUTOMATION_BYPASS_SECRET" ]] &&
+                    grep -qi 'Authentication Required' "$response"; then
+                    echo '::warning::Set VERCEL_AUTOMATION_BYPASS_SECRET to health-check this protected Preview.'
+                  elif [[ "$status" != 200 ]] || ! grep -qF 'Application up' "$response"; then
+                    echo "::error::Preview health check failed (HTTP $status)."
+                    exit 1
+                  fi
