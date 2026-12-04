@@ -41,8 +41,9 @@ The `Vercel container preview` workflow builds `Dockerfile.vercel` with Buildx a
 To enable manual Preview runs, configure the following:
 
 - Create a VCR read/write OIDC policy for this repository's `.github/workflows/vercel-preview.yml` on `refs/heads/main` and scope it to the target project. [GitHub Actions authentication for VCR](https://vercel.com/docs/container-registry/github-actions)
+- Create a Vercel CLI OIDC policy for the same workflow, branch, and project that allows `deploy`. [Vercel CLI authentication with OIDC](https://vercel.com/docs/cli/oidc)
 - Set the GitHub Actions variables `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID`, and `VERCEL_VCR_REPOSITORY`. Use a repository reference such as `vcr.vercel.com/team-slug/project-slug/ci-preview` in the target project.
-- Set the GitHub Actions secret `VERCEL_TOKEN` for the Vercel CLI. Configure `APP_KEY`, `APP_URL`, and `DATABASE_URL` for Preview in Vercel before testing application pages.
+- If Preview uses Deployment Protection, set the GitHub Actions secret `VERCEL_AUTOMATION_BYPASS_SECRET` for the health check. Configure `APP_KEY`, `APP_URL`, and `DATABASE_URL` for Preview in Vercel before testing application pages. [Protection Bypass for Automation](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection)
 
 Run the workflow from **Actions → Vercel container preview → Run workflow** with `main` selected. Compare the Buildx step on two runs in the same branch scope. Look for `CACHED` on the Cargo fetch and dependency build steps on the second run. The existing Git integration continues to deploy production.
 
