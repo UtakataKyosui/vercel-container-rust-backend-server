@@ -1,0 +1,123 @@
+name: Vercel container preview
+
+on:
+    pull_request:
+        branches: [main]
+        paths:
+            - .github/workflows/vercel-preview.yml
+            - Dockerfile.vercel
+            - .dockerignore
+            - Cargo.toml
+            - Cargo.lock
+            - build.rs
+            - src/**
+            - database/**
+            - package.json
+            - package-lock.json
+            - vite.config.ts
+            - tsconfig.json
+            - resources/**
+            - public/**
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    preview:
+        name: Build Vercel container
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 30
+        permissions:
+            contents: read
+            id-token: write
+        env:
+            VERCEL_VCR_REPOSITORY: ${{ vars.VERCEL_VCR_REPOSITORY }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+            - name: Check Vercel configuration
+              if: github.event_name == 'workflow_dispatch'
+              env:
+                  VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+                  VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+                  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+              run: |
+                  if [[ -z "$VERCEL_TEAM_ID" || -z "$VERCEL_PROJECT_ID" || -z "$VERCEL_TOKEN" ]]; then
+                    echo '::error::Set VERCEL_TEAM_ID, VERCEL_PROJECT_ID, and the VERCEL_TOKEN secret.'
+                    exit 1
+                  fi
+                  if [[ ! "$VERCEL_VCR_REPOSITORY" =~ ^vcr\.vercel\.com/[a-z0-9_-]+/[a-z0-9_-]+/[a-z0-9_-]+$ ]]; then
+                    echo '::error::Set VERCEL_VCR_REPOSITORY to vcr.vercel.com/team/project/repository.'
+                    exit 1
+                  fi
+
+            - name: Log in to Vercel Container Registry
+              if: github.event_name == 'workflow_dispatch'
+              uses: vercel/vcr-action/login@768239251a1d0187eefddeb7d752d38169a89899 # v1
+              with:
+                  team: ${{ vars.VERCEL_TEAM_ID }}
+
+            - name: Build with the GitHub Actions cache
+              id: image
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+              with:
+                  context: .
+                  file: Dockerfile.vercel
+                  platforms: linux/amd64
+                  provenance: false
+                  sbom: false
+                  tags: ${{ github.event_name == 'workflow_dispatch' && format('{0}:{1}', env.VERCEL_VCR_REPOSITORY, github.sha) || 'laravel-vercel:preview' }}
+                  outputs: ${{ github.event_name == 'workflow_dispatch' && 'type=image,push=true,oci-mediatypes=true,compression=zstd,compression-level=3,force-compression=true' || 'type=docker' }}
+                  cache-from: type=gha,scope=vercel-linux-amd64
+                  cache-to: type=gha,scope=vercel-linux-amd64,mode=max
+
+            - name: Smoke-test the image
+              if: github.event_name == 'pull_request'
+              run: |
+                  container=$(docker run --detach --publish 127.0.0.1:8080:8080 \
+                    --env PORT=8080 --env APP_URL=http://127.0.0.1:8080 laravel-vercel:preview)
+                  trap 'docker logs "$container"; docker rm --force "$container" >/dev/null' EXIT
+                  curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 \
+                    http://127.0.0.1:8080/up
+                  curl --fail --silent --show-error http://127.0.0.1:8080/api/version | jq -e '.laravel | strings'
+
+            - uses: actions/setup-node@v7
+              if: github.event_name == 'workflow_dispatch'
+              with:
+                  node-version: '26.14.0'
+                  package-manager-cache: false
+
+            - name: Deploy the published image to Preview
+              if: github.event_name == 'workflow_dispatch'
+              env:
+                  IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+                  VERCEL_ORG_ID: ${{ vars.VERCEL_TEAM_ID }}
+                  VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+                  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+              shell: bash
+              run: |
+                  if [[ ! "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+                    echo '::error::Buildx did not return an image digest.'
+                    exit 1
+                  fi
+
+                  image="$VERCEL_VCR_REPOSITORY@$IMAGE_DIGEST"
+                  deploy_dir=$(mktemp -d)
+                  trap 'rm -rf "$deploy_dir"' EXIT
+                  # Vercel receives an image reference without the application build context.
+                  printf 'FROM %s\n' "$image" > "$deploy_dir/Dockerfile.vercel"
+                  cd "$deploy_dir"
+
+                  preview_url=$(npx --yes vercel@68.6.0 deploy --yes --environment preview --logs \
+                    --project "$VERCEL_PROJECT_ID" --meta "sourceCommit=$GITHUB_SHA")
+                  {
+                    printf 'Preview: %s\nImage: %s\n' "$preview_url" "$image"
+                  } >> "$GITHUB_STEP_SUMMARY"
+                  npx --yes vercel@68.6.0 curl /up --deployment "$preview_url" \
+                    -- --fail --silent --show-error

@@ -34,6 +34,18 @@ docker run --rm laravel-vercel /usr/local/bin/laravel-app key:generate --show
 docker run --rm -e DATABASE_URL -e APP_KEY laravel-vercel /usr/local/bin/laravel-app migrate --force
 ```
 
+### Preview from a GitHub Actions build
+
+The `Vercel container preview` workflow builds `Dockerfile.vercel` with Buildx and caches intermediate layers in GitHub Actions. Pull requests that change build inputs run the build and check `/up` and `/api/version` locally in the runner. A manual run on `main` pushes the image to Vercel Container Registry (VCR) and deploys a Preview using a minimal Dockerfile that references the image by digest. The run summary records the Preview URL and image digest, and the job checks `/up` on the deployed container.
+
+To enable manual Preview runs, configure the following:
+
+- Create a VCR read/write OIDC policy for this repository's `.github/workflows/vercel-preview.yml` on `refs/heads/main` and scope it to the target project. [GitHub Actions authentication for VCR](https://vercel.com/docs/container-registry/github-actions)
+- Set the GitHub Actions variables `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID`, and `VERCEL_VCR_REPOSITORY`. Use a repository reference such as `vcr.vercel.com/team-slug/project-slug/ci-preview` in the target project.
+- Set the GitHub Actions secret `VERCEL_TOKEN` for the Vercel CLI. Configure `APP_KEY`, `APP_URL`, and `DATABASE_URL` for Preview in Vercel before testing application pages.
+
+Run the workflow from **Actions → Vercel container preview → Run workflow** with `main` selected. Compare the Buildx step on two runs in the same branch scope. Look for `CACHED` on the Cargo fetch and dependency build steps on the second run. The existing Git integration continues to deploy production.
+
 ## Continuous integration
 
 GitHub Actions runs for PRs targeting `main`, merge queues, and pushes to `main`. A new push cancels the previous CI run for the same PR or branch. Rust and TypeScript run lint, formatting checks, and unit tests in parallel. Once both pass, integration builds production frontend assets, runs the HTTP tests against PostgreSQL, and checks `Dockerfile.vercel`.
