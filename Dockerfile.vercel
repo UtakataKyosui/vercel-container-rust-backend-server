@@ -12,17 +12,23 @@ FROM rust:1.100.1-trixie@sha256:6dcfb310c01d394058c01a3ab1ce8aea6a6c2b837ec4a8d0
 
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
-# Compile dependencies against stub targets so source edits can reuse this layer.
-RUN mkdir src \
+# Keep a copy of the archives in the image layer so later builds can run offline.
+RUN --mount=type=cache,id=vercel-rust-backend-crates,target=/var/cache/cargo-crates,sharing=locked \
+    mkdir -p src "$CARGO_HOME/registry/cache" \
     && touch src/lib.rs \
     && printf 'fn main() {}\n' | tee build.rs > src/main.rs \
-    && cargo build --release --locked \
+    && cp -a /var/cache/cargo-crates/. "$CARGO_HOME/registry/cache/" \
+    && cargo fetch --locked --target "$(rustc --print host-tuple)" \
+    && cp -a "$CARGO_HOME/registry/cache/." /var/cache/cargo-crates/
+
+# Compile dependencies against stub targets so source edits can reuse this layer.
+RUN cargo build --release --frozen \
     && cargo clean --release --package vercel-container-rust-backend-server
 
 COPY build.rs ./
 COPY src/ src/
 COPY database/ database/
-RUN cargo build --release --locked
+RUN cargo build --release --frozen
 
 FROM debian:trixie-slim
 
