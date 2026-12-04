@@ -11,7 +11,15 @@ RUN npm run build
 FROM rust:1.100.1-trixie@sha256:6dcfb310c01d394058c01a3ab1ce8aea6a6c2b837ec4a8d0ce388251d7abcfc5 AS backend
 
 WORKDIR /app
-COPY Cargo.toml Cargo.lock build.rs ./
+COPY Cargo.toml Cargo.lock ./
+# Compile dependencies against stub targets so source edits can reuse this layer.
+RUN mkdir src \
+    && touch src/lib.rs \
+    && printf 'fn main() {}\n' | tee build.rs > src/main.rs \
+    && cargo build --release --locked \
+    && cargo clean --release --package vercel-container-rust-backend-server
+
+COPY build.rs ./
 COPY src/ src/
 COPY database/ database/
 RUN cargo build --release --locked
