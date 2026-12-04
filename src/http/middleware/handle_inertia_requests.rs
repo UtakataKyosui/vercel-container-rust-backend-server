@@ -4,6 +4,10 @@ use laravel::prelude::*;
 pub struct HandleInertiaRequests;
 
 impl inertia::Middleware for HandleInertiaRequests {
+    fn configure(&self, config: inertia::Config) -> inertia::Config {
+        config.encrypt_history(true)
+    }
+
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         Ok(props! {
             name => laravel::config().app.name.clone(),
