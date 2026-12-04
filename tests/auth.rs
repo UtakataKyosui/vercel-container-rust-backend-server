@@ -18,7 +18,7 @@ async fn registration_starts_a_session(app: Application) {
     registration.assert_redirect_to("/workspace").assert_authenticated();
     app.assert_database_has("users", json!({"email": "taylor@example.com"}))
         .await;
-    app.get("/workspace").with_cookies_from(&registration).await.assert_ok();
+    app.get("/tasks").with_cookies_from(&registration).await.assert_ok();
 }
 
 #[laravel::test]
