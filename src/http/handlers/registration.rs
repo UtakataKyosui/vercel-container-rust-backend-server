@@ -4,7 +4,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
 
-use super::sessions;
+use super::{google_sessions, sessions};
 use crate::models::User;
 
 #[laravel::input(fills = User)]
@@ -20,7 +20,10 @@ pub struct Registration {
 }
 
 pub async fn create() -> Page {
-    inertia::render("Auth/Register", props! {})
+    inertia::render(
+        "Auth/Register",
+        props! { googleLoginEnabled => google_sessions::enabled() },
+    )
 }
 
 pub async fn store(auth: Auth<User>, Valid(form): Valid<Registration>) -> laravel::Result<Redirect> {

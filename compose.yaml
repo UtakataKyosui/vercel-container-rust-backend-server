@@ -9,6 +9,9 @@ services:
             DATABASE_URL: postgres://laravel:laravel@db:5432/laravel
             APP_KEY: ${DOCKER_APP_KEY:-}
             APP_URL: http://localhost:${DOCKER_HTTP_PORT:-8000}
+            GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+            GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+            GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
             VITE_DEV_ORIGIN: http://localhost:${DOCKER_VITE_PORT:-5173}
         ports:
             - '127.0.0.1:${DOCKER_HTTP_PORT:-8000}:8000'

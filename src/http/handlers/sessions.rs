@@ -3,7 +3,7 @@ use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page, props};
 use laravel::prelude::*;
 
-use super::tasks;
+use super::{google_sessions, tasks};
 use crate::models::User;
 
 #[laravel::input]
@@ -18,7 +18,10 @@ pub struct Login {
 
 #[laravel::auth::page(login)]
 pub async fn create() -> Page {
-    inertia::render("Auth/Login", props! {})
+    inertia::render(
+        "Auth/Login",
+        props! { googleLoginEnabled => google_sessions::enabled() },
+    )
 }
 
 pub async fn store(auth: Auth<User>, Valid(form): Valid<Login>) -> laravel::Result<Redirect> {
