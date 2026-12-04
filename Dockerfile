@@ -1,6 +1,6 @@
-FROM node:26-trixie-slim AS node
+FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS node
 
-FROM rust:1.100-trixie
+FROM rust:1.100.1-trixie@sha256:6dcfb310c01d394058c01a3ab1ce8aea6a6c2b837ec4a8d0ce388251d7abcfc5
 
 WORKDIR /app
 COPY --from=node /usr/local/ /usr/local/
