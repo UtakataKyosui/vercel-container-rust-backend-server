@@ -12,6 +12,12 @@ Changes in `src/`, `database/`, and `resources/` are visible inside the app cont
 
 If either host port is occupied, set `DOCKER_HTTP_PORT` or `DOCKER_VITE_PORT` before starting Compose. For example, `DOCKER_HTTP_PORT=18000 DOCKER_VITE_PORT=15173 docker compose up --build` serves the app at `http://localhost:18000`.
 
+## Google sign-in
+
+Create a **Web application** OAuth client in [Google Auth Platform](https://console.cloud.google.com/auth/clients). Add `http://localhost:8000/auth/google/callback` as an authorized redirect URI for local development. If you changed `DOCKER_HTTP_PORT`, use the matching port. For a deployment, register its HTTPS `APP_URL` followed by `/auth/google/callback`.
+
+Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in your local `.env` or the deployment's environment, then run the migrations. If the Google app is in testing mode, add the Google accounts you will use as test users.
+
 ## Deploying to Vercel
 
 Vercel detects `Dockerfile.vercel` at the project root. The image runs the release binary with prebuilt Vite assets and listens on `PORT`, which defaults to `80`. [Vercel container deployment guide](https://vercel.com/kb/guide/docker)
