@@ -11,7 +11,22 @@ type Task = {
     completed: boolean;
 };
 
-export default function Index({ tasks }: { tasks: Task[] }) {
+type WaitingTask = Task & {
+    waiting_on: { id: number; title: string }[];
+    missing_items: { id: number; name: string }[];
+};
+
+export default function Index({
+    tasks,
+    actionable,
+    waiting,
+}: {
+    tasks: Task[];
+    actionable: Task[];
+    waiting: WaitingTask[];
+}) {
+    const completed = tasks.filter((task) => task.completed);
+
     return (
         <Workspace title="タスク">
             <Form
@@ -34,22 +49,72 @@ export default function Index({ tasks }: { tasks: Task[] }) {
                     タスクはまだありません。
                 </p>
             ) : (
-                <ul aria-label="登録したタスク" className="divide-y rounded-xl border bg-card">
-                    {tasks.map((task) => (
-                        <TaskRow key={task.id} task={task} />
-                    ))}
-                </ul>
+                <>
+                    <TaskSection
+                        title="今できること"
+                        emptyText="今すぐ着手できるタスクはありません。"
+                        tasks={actionable}
+                    />
+                    {waiting.length > 0 && <TaskSection title="待ち" tasks={waiting} />}
+                    {completed.length > 0 && <TaskSection title="完了" tasks={completed} />}
+                </>
             )}
         </Workspace>
     );
 }
 
-function TaskRow({ task }: { task: Task }) {
+function TaskSection({
+    title,
+    emptyText,
+    tasks,
+}: {
+    title: string;
+    emptyText?: string;
+    tasks: (Task | WaitingTask)[];
+}) {
+    return (
+        <section className="grid gap-2">
+            <h2 className="text-sm font-semibold">
+                {title}
+                <span className="ml-2 font-normal text-muted-foreground">{tasks.length}</span>
+            </h2>
+            {tasks.length === 0 ? (
+                <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
+                    {emptyText}
+                </p>
+            ) : (
+                <ul aria-label={title} className="divide-y rounded-xl border bg-card">
+                    {tasks.map((task) => (
+                        <TaskRow key={task.id} task={task} />
+                    ))}
+                </ul>
+            )}
+        </section>
+    );
+}
+
+function TaskRow({ task }: { task: Task | WaitingTask }) {
+    const waiting = 'waiting_on' in task ? task : null;
+
     return (
         <li className="flex flex-wrap items-center justify-between gap-3 p-4 sm:flex-nowrap sm:px-5">
             <div className="grid min-w-0 gap-1">
                 <p className="font-medium break-words">{task.title}</p>
-                <p className="text-xs text-muted-foreground">{task.completed ? '完了' : '未完了'}</p>
+                {waiting ? (
+                    <div className="grid gap-0.5 text-xs text-muted-foreground">
+                        {waiting.waiting_on.length > 0 && (
+                            <p>
+                                先行タスクが未完了:{' '}
+                                {waiting.waiting_on.map((prerequisite) => prerequisite.title).join('、')}
+                            </p>
+                        )}
+                        {waiting.missing_items.length > 0 && (
+                            <p>品物が未準備: {waiting.missing_items.map((item) => item.name).join('、')}</p>
+                        )}
+                    </div>
+                ) : (
+                    <p className="text-xs text-muted-foreground">{task.completed ? '完了' : '未完了'}</p>
+                )}
             </div>
             <div className="flex shrink-0 items-center gap-2">
                 <Link

@@ -7,7 +7,7 @@ mod user;
 
 pub use item::Item;
 pub use social_account::SocialAccount;
-pub use task::{RequiredItem, Task};
+pub use task::{Readiness, RequiredItem, Task, TaskSummary, WaitingTask};
 pub use task_item::TaskItem;
 pub use task_prerequisite::TaskPrerequisite;
 pub use user::{User, UserFactory};

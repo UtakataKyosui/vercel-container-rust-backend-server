@@ -28,7 +28,113 @@ pub struct RequiredItem {
     pub prepared: bool,
 }
 
+/// A task's title, kept small so it can name what another task is waiting on.
+#[derive(Debug, Clone, Serialize)]
+pub struct TaskSummary {
+    pub id: u64,
+    pub title: String,
+}
+
+/// An unfinished task and the reasons it cannot be started yet.
+#[derive(Debug, Clone, Serialize)]
+pub struct WaitingTask {
+    pub id: u64,
+    pub title: String,
+    pub waiting_on: Vec<TaskSummary>,
+    pub missing_items: Vec<RequiredItem>,
+}
+
+/// The user's unfinished tasks split into those ready to start and those waiting.
+#[derive(Debug, Clone, Serialize)]
+pub struct Readiness {
+    pub actionable: Vec<Task>,
+    pub waiting: Vec<WaitingTask>,
+}
+
 impl Task {
+    /// Loads everything in a fixed number of queries so a long task list does not cost one per task.
+    pub async fn readiness_for_user(user_id: u64) -> laravel::Result<Readiness> {
+        let tasks = Self::query()
+            .filter(Self::user_id.eq(user_id))
+            .order_by(Self::id.asc())
+            .get()
+            .await?;
+        let ids: Vec<u64> = tasks.iter().map(|task| task.id).collect();
+
+        let mut prerequisites_of: HashMap<u64, Vec<u64>> = HashMap::new();
+        for edge in TaskPrerequisite::query()
+            .filter(TaskPrerequisite::task_id.is_in(&ids))
+            .get()
+            .await?
+        {
+            prerequisites_of
+                .entry(edge.task_id)
+                .or_default()
+                .push(edge.prerequisite_id);
+        }
+
+        let unprepared = TaskItem::query()
+            .filter(TaskItem::task_id.is_in(&ids) & TaskItem::prepared.eq(false))
+            .order_by(TaskItem::id.asc())
+            .get()
+            .await?;
+        let item_ids: Vec<u64> = unprepared.iter().map(|link| link.item_id).collect();
+        let item_names: HashMap<u64, String> = Item::query()
+            .filter(Item::user_id.eq(user_id) & Item::id.is_in(&item_ids))
+            .get()
+            .await?
+            .into_iter()
+            .map(|item| (item.id, item.name))
+            .collect();
+        let mut missing_of: HashMap<u64, Vec<RequiredItem>> = HashMap::new();
+        for link in unprepared {
+            if let Some(name) = item_names.get(&link.item_id) {
+                missing_of.entry(link.task_id).or_default().push(RequiredItem {
+                    id: link.item_id,
+                    name: name.clone(),
+                    prepared: false,
+                });
+            }
+        }
+
+        // Resolved against the user's own tasks, so a link to anyone else's task never shows up.
+        let open: HashMap<u64, &Task> = tasks
+            .iter()
+            .filter(|task| !task.completed)
+            .map(|task| (task.id, task))
+            .collect();
+
+        let mut actionable = Vec::new();
+        let mut waiting = Vec::new();
+        for task in tasks.iter().filter(|task| !task.completed) {
+            let mut waiting_on: Vec<TaskSummary> = prerequisites_of
+                .get(&task.id)
+                .into_iter()
+                .flatten()
+                .filter_map(|id| open.get(id))
+                .map(|prerequisite| TaskSummary {
+                    id: prerequisite.id,
+                    title: prerequisite.title.clone(),
+                })
+                .collect();
+            waiting_on.sort_by_key(|prerequisite| prerequisite.id);
+            let missing_items = missing_of.remove(&task.id).unwrap_or_default();
+
+            if waiting_on.is_empty() && missing_items.is_empty() {
+                actionable.push(task.clone());
+            } else {
+                waiting.push(WaitingTask {
+                    id: task.id,
+                    title: task.title.clone(),
+                    waiting_on,
+                    missing_items,
+                });
+            }
+        }
+
+        Ok(Readiness { actionable, waiting })
+    }
+
     pub async fn find_for_user(user_id: u64, id: u64) -> laravel::Result<Self> {
         Self::query()
             .filter(Self::user_id.eq(user_id) & Self::id.eq(id))
