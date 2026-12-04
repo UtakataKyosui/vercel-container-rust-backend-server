@@ -2,7 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
-use crate::http::handlers::{registration, sessions, welcome};
+use crate::http::handlers::{registration, sessions, task_completion, tasks, welcome};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -21,6 +21,12 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.get("/workspace", sessions::home);
         route.post("/logout", sessions::destroy);
+        route.get("/tasks", tasks::index);
+        route.post("/tasks", tasks::store);
+        route.get("/tasks/{task}/edit", tasks::edit);
+        route.put("/tasks/{task}", tasks::update);
+        route.put("/tasks/{task}/completion", task_completion::store);
+        route.delete("/tasks/{task}/completion", task_completion::destroy);
     });
 
     route

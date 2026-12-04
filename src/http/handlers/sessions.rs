@@ -3,6 +3,7 @@ use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page, props};
 use laravel::prelude::*;
 
+use super::tasks;
 use crate::models::User;
 
 #[laravel::input]
@@ -32,6 +33,6 @@ pub async fn destroy(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Redi
 }
 
 #[laravel::auth::page(home)]
-pub async fn home(_: Authenticated<User>) -> Page {
-    inertia::render("Auth/Workspace", props! {})
+pub async fn home(_: Authenticated<User>) -> Redirect {
+    redirect!(tasks::index)
 }

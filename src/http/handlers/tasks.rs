@@ -1,0 +1,50 @@
+use laravel::auth::Authenticated;
+use laravel::inertia::{self, Page, props};
+use laravel::model::{create, update};
+use laravel::prelude::*;
+
+use crate::models::{Task, User};
+
+#[laravel::input(fills = Task)]
+#[validate(authenticated)]
+pub struct TaskForm {
+    #[validate(required, max_length(255))]
+    title: String,
+}
+
+pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    let tasks = Task::query()
+        .filter(Task::user_id.eq(user.id))
+        .order_by(Task::id.desc())
+        .get()
+        .await?;
+
+    Ok(inertia::render("Tasks/Index", props! { tasks }))
+}
+
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Valid(form): Valid<TaskForm>,
+) -> laravel::Result<Redirect> {
+    create!(Task {
+        user_id: user.id,
+        ..form
+    })
+    .await?;
+    Ok(redirect!(index))
+}
+
+pub async fn edit(Authenticated(user): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Page> {
+    let task = Task::find_for_user(user.id, id).await?;
+    Ok(inertia::render("Tasks/Edit", props! { task }))
+}
+
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    Params(id): Params<u64>,
+    Valid(form): Valid<TaskForm>,
+) -> laravel::Result<Redirect> {
+    let mut task = Task::find_for_user(user.id, id).await?;
+    update!(task { ..form }).await?;
+    Ok(redirect!(index))
+}
