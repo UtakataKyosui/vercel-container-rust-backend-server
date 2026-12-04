@@ -1,5 +1,31 @@
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
+## Local development with Docker
+
+```sh
+docker compose up --build
+```
+
+Open `http://localhost:8000`. Compose starts a PostgreSQL 18 container, waits for it to accept connections, and runs the migrations before starting Laravel, the queue worker, and Vite. PostgreSQL data persists in a named volume across `docker compose down` and `docker compose up`.
+
+Changes in `src/`, `database/`, and `resources/` are visible inside the app container. Restart the app service to apply new migrations. Rebuild the image after changing dependencies or Vite configuration. Set `DOCKER_APP_KEY` in your shell or `.env` to keep the same local session key across app restarts.
+
+If either host port is occupied, set `DOCKER_HTTP_PORT` or `DOCKER_VITE_PORT` before starting Compose. For example, `DOCKER_HTTP_PORT=18000 DOCKER_VITE_PORT=15173 docker compose up --build` serves the app at `http://localhost:18000`.
+
+## Deploying to Vercel
+
+Vercel detects `Dockerfile.vercel` at the project root. The image runs the release binary with prebuilt Vite assets and listens on `PORT`, which defaults to `80`. [Vercel container deployment guide](https://vercel.com/kb/guide/docker)
+
+Connect a PostgreSQL integration such as Neon to the Vercel project. The app reads `DATABASE_URL` at runtime. Neon supplies that variable when connected. Set `APP_KEY` to a generated key for the target environment and `APP_URL` to the HTTPS URL you will use to access it. Laravel checks the request host against `APP_URL` in production. [Postgres on Vercel](https://vercel.com/docs/postgres) · [Neon on Vercel](https://vercel.com/marketplace/neon)
+
+Run migrations once against the target database before serving traffic. For Neon, use the direct connection string (`DATABASE_URL_UNPOOLED`) as `DATABASE_URL` for this command. Export the target environment's `DATABASE_URL` and `APP_KEY` in your shell before running the migration.
+
+```sh
+docker build -f Dockerfile.vercel -t laravel-vercel .
+docker run --rm laravel-vercel /usr/local/bin/laravel-app key:generate --show
+docker run --rm -e DATABASE_URL -e APP_KEY laravel-vercel /usr/local/bin/laravel-app migrate --force
+```
+
 ## About Laravel
 
 Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:

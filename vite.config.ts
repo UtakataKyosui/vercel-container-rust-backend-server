@@ -29,7 +29,9 @@ export default defineConfig({
         wgslVitePlugin(),
     ]),
     server: {
-        host: 'localhost',
+        host: process.env.VITE_DEV_HOST ?? 'localhost',
+        origin: process.env.VITE_DEV_ORIGIN,
+        cors: process.env.VITE_DEV_ORIGIN ? { origin: process.env.APP_URL } : undefined,
         // The app writes to storage/ and Cargo to target/: neither is a change to the frontend.
         watch: { ignored: ['**/storage/**', '**/target/**'] },
     },

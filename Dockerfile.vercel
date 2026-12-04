@@ -1,0 +1,39 @@
+FROM node:26-trixie-slim AS frontend
+
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY vite.config.ts tsconfig.json ./
+COPY resources/ resources/
+COPY public/ public/
+RUN npm run build
+
+FROM rust:1.100-trixie AS backend
+
+WORKDIR /app
+COPY Cargo.toml Cargo.lock build.rs ./
+COPY src/ src/
+COPY database/ database/
+RUN cargo build --release --locked
+
+FROM debian:trixie-slim
+
+WORKDIR /app
+ENV APP_ENV=production \
+    APP_DEBUG=false \
+    SERVER_HOST=0.0.0.0 \
+    LOG_CHANNEL=stderr \
+    DB_CONNECTION=postgres \
+    SESSION_DRIVER=database \
+    CACHE_STORE=database \
+    QUEUE_CONNECTION=database
+
+COPY --from=backend /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=backend /app/target/release/vercel-container-rust-backend-server /usr/local/bin/laravel-app
+COPY --from=frontend /app/public/ public/
+COPY resources/views/ resources/views/
+RUN mkdir -p storage/app storage/logs && chown -R 10001:10001 storage
+
+USER 10001:10001
+EXPOSE 80
+CMD ["sh", "-ec", "export SERVER_PORT=\"${PORT:-80}\"; exec /usr/local/bin/laravel-app"]

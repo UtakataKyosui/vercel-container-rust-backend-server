@@ -1,0 +1,38 @@
+services:
+    app:
+        build: .
+        init: true
+        depends_on:
+            db:
+                condition: service_healthy
+        environment:
+            DATABASE_URL: postgres://laravel:laravel@db:5432/laravel
+            APP_KEY: ${DOCKER_APP_KEY:-}
+            APP_URL: http://localhost:${DOCKER_HTTP_PORT:-8000}
+            VITE_DEV_ORIGIN: http://localhost:${DOCKER_VITE_PORT:-5173}
+        ports:
+            - '127.0.0.1:${DOCKER_HTTP_PORT:-8000}:8000'
+            - '127.0.0.1:${DOCKER_VITE_PORT:-5173}:5173'
+        volumes:
+            - ./src:/app/src:ro
+            - ./database:/app/database:ro
+            - ./resources:/app/resources:ro
+            - cargo-target:/app/target
+
+    db:
+        image: postgres:18-alpine
+        environment:
+            POSTGRES_USER: laravel
+            POSTGRES_PASSWORD: laravel
+            POSTGRES_DB: laravel
+        healthcheck:
+            test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'laravel', '-d', 'laravel']
+            interval: 2s
+            timeout: 3s
+            retries: 15
+        volumes:
+            - postgres-data:/var/lib/postgresql
+
+volumes:
+    cargo-target:
+    postgres-data:
