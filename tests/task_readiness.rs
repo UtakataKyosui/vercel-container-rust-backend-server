@@ -139,3 +139,69 @@ async fn readiness_never_includes_other_users_tasks(app: Application) -> laravel
 
     Ok(())
 }
+
+#[laravel::test]
+async fn waiting_tasks_cannot_be_completed_until_their_conditions_are_met(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let print = task(&owner, "書類を印刷する").await?;
+    let apply = task(&owner, "申請する").await?;
+    depend(&apply, &print).await?;
+    let envelope = require_item(&apply, &owner, "封筒", false).await?;
+    let completion = format!("/tasks/{}/completion", apply.id);
+
+    app.put(&completion)
+        .acting_as(&owner)
+        .await
+        .assert_invalid(&["completed"]);
+
+    app.put(format!("/tasks/{}/completion", print.id))
+        .acting_as(&owner)
+        .await;
+    app.put(&completion)
+        .acting_as(&owner)
+        .await
+        .assert_invalid(&["completed"]);
+
+    app.put(format!("/tasks/{}/items/{}/preparation", apply.id, envelope.id))
+        .acting_as(&owner)
+        .await;
+    app.put(&completion)
+        .acting_as(&owner)
+        .await
+        .assert_redirect_to("/tasks");
+    app.get("/tasks")
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("waiting", json!([]))
+        .equals("actionable", json!([]));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn reopening_a_prerequisite_keeps_completed_dependents_completed(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let print = task(&owner, "書類を印刷する").await?;
+    let apply = task(&owner, "申請する").await?;
+    depend(&apply, &print).await?;
+
+    app.put(format!("/tasks/{}/completion", print.id))
+        .acting_as(&owner)
+        .await;
+    app.put(format!("/tasks/{}/completion", apply.id))
+        .acting_as(&owner)
+        .await;
+    app.delete(format!("/tasks/{}/completion", print.id))
+        .acting_as(&owner)
+        .await;
+
+    app.get("/tasks")
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("waiting", json!([]))
+        .has_count("actionable", 1);
+
+    Ok(())
+}

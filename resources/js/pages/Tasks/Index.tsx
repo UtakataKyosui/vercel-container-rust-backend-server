@@ -133,7 +133,7 @@ function TaskRow({ task }: { task: Task | WaitingTask }) {
                         <Button
                             type="submit"
                             variant="outline"
-                            disabled={processing}
+                            disabled={processing || waiting !== null}
                             aria-label={`${task.title}を${task.completed ? '再開' : '完了'}する`}
                         >
                             {task.completed ? <RotateCcw aria-hidden /> : <Check aria-hidden />}
