@@ -53,7 +53,7 @@ claude mcp add --transport http task-items https://<your-domain>/api/mcp \
   --header "Authorization: Bearer mcp_..."
 ```
 
-Keep tokens out of the repository. If Preview uses Vercel Authentication, Vercel blocks `/api/mcp` before the app sees it; use the production domain or add a Protection Bypass for Automation header.
+Keep tokens out of the repository. If Preview uses Vercel Authentication, Vercel blocks `/api/mcp` before the app sees it; use the production domain or add a Protection Bypass for Automation header. Laravel checks the request host against `APP_URL`, so point clients at the production domain or a Preview's branch URL, not a per-deployment URL.
 
 The endpoint is stateless (no `Mcp-Session-Id`) and answers each POST with JSON, so any instance can serve any request. Requests must send `Accept: application/json, text/event-stream`. rmcp's `Host` allowlist is disabled because the bearer token already authenticates the caller and the host differs per deployment.
 

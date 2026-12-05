@@ -153,3 +153,40 @@ async fn completing_a_task_consumes_stock_like_the_web_app(app: Application) -> 
 
     Ok(())
 }
+
+#[laravel::test]
+async fn clients_can_handshake_from_a_public_host(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    issue_token(&owner).await?;
+
+    rpc(
+        &app,
+        "initialize",
+        json!({
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": { "name": "test", "version": "1.0.0" },
+        }),
+    )
+    .header("host", "tasks.example.com")
+    .await
+    .assert_ok()
+    .assert_json_path("result.serverInfo.name", "task-items");
+
+    app.post("/api/mcp")
+        .token(TOKEN)
+        .header("accept", "application/json, text/event-stream")
+        .header("mcp-protocol-version", "2025-06-18")
+        .header("content-type", "application/json")
+        .body(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }).to_string())
+        .await
+        .assert_status(202);
+
+    app.get("/api/mcp")
+        .token(TOKEN)
+        .header("accept", "text/event-stream")
+        .await
+        .assert_status(405);
+
+    Ok(())
+}
