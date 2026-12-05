@@ -9,7 +9,7 @@ type Props = {
 };
 
 export function Workspace({ title, children }: Props) {
-    const { component, props } = usePage<{ status: string | null }>();
+    const { component, props } = usePage<{ status: string | null; driveStatus: string | null }>();
 
     return (
         <div lang="ja" className="min-h-dvh bg-muted/30">
@@ -46,6 +46,11 @@ export function Workspace({ title, children }: Props) {
                 {props.status && (
                     <p role="status" className="rounded-lg border bg-card px-4 py-3 text-sm">
                         {props.status}
+                    </p>
+                )}
+                {props.driveStatus && (
+                    <p role="status" className="rounded-lg border bg-card px-4 py-3 text-sm">
+                        {props.driveStatus}
                     </p>
                 )}
                 {children}

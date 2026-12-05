@@ -3,6 +3,7 @@ pub mod config;
 mod console;
 pub mod events;
 pub mod google_calendar;
+mod google_drive;
 pub mod http;
 pub mod images;
 pub mod listeners;

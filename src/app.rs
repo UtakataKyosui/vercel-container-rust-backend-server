@@ -14,6 +14,10 @@ pub fn configure() -> ApplicationBuilder {
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
         })
+        .with_services(|app| {
+            app.social()
+                .extend(crate::google_drive::PROVIDER, |_| crate::google_drive::OAuth);
+        })
         .with_routing(|routing, _| {
             routing
                 .web(routes::web::routes)

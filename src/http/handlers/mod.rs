@@ -1,4 +1,5 @@
 pub mod calendar_connection;
+pub mod google_drive_connections;
 pub mod google_sessions;
 pub mod item_images;
 pub mod items;

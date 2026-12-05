@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 
 use super::tasks;
+use crate::google_drive;
 use crate::models::{Item, RequiredItem, Task, TaskItem, User};
 
 pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Redirect> {
@@ -15,9 +16,10 @@ pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<
         return Err(completion_error(message));
     }
 
-    db::transaction(async |_| {
+    let changed = db::transaction(async |_| {
+        let mut changed = Vec::new();
         if !flip_completed(user.id, id, true).await? {
-            return Ok(());
+            return Ok(changed);
         }
         // Ordered by item so concurrent completions lock rows in the same order.
         for link in links_of(id).await? {
@@ -27,34 +29,40 @@ pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<
                 .await?;
             if taken == 0 {
                 shortage_unless_untracked(user.id, &link).await?;
+            } else {
+                changed.push(link.item_id);
             }
         }
 
-        Ok(())
+        Ok(changed)
     })
     .await?;
 
-    Ok(redirect!(tasks::index))
+    Ok(google_drive::sync_changes(user.id, &changed, redirect!(tasks::index)).await)
 }
 
 pub async fn destroy(Authenticated(user): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Redirect> {
     Task::find_for_user(user.id, id).await?;
 
-    db::transaction(async |_| {
+    let changed = db::transaction(async |_| {
+        let mut changed = Vec::new();
         if flip_completed(user.id, id, false).await? {
             for link in links_of(id).await? {
-                db::table("items")
+                let restored = db::table("items")
                     .filter(col("user_id").eq(user.id) & col("id").eq(link.item_id) & col("stock").is_not_null())
                     .increment("stock", link.quantity)
                     .await?;
+                if restored != 0 {
+                    changed.push(link.item_id);
+                }
             }
         }
 
-        Ok(())
+        Ok(changed)
     })
     .await?;
 
-    Ok(redirect!(tasks::index))
+    Ok(google_drive::sync_changes(user.id, &changed, redirect!(tasks::index)).await)
 }
 
 fn completion_error(message: String) -> laravel::Error {
