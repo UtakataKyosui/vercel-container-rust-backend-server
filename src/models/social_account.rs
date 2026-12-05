@@ -1,6 +1,7 @@
 use laravel::auth::social::{self, Provider};
 use laravel::db;
-use laravel::model::{create, model};
+use laravel::hash::PasswordHash;
+use laravel::model::{create, model, update};
 use laravel::time::Timestamp;
 
 use super::User;
@@ -16,6 +17,8 @@ pub struct SocialAccount {
 }
 
 impl SocialAccount {
+    /// Finds the user linked to this identity, links an existing user by verified email, or
+    /// creates one. Returns None when the provider did not verify an email address.
     pub async fn sign_in(profile: &social::User) -> laravel::Result<Option<User>> {
         if let Some(user) = Self::find_user(profile).await? {
             return Ok(Some(user));
@@ -28,6 +31,42 @@ impl SocialAccount {
         else {
             return Ok(None);
         };
+
+        let result = match User::first_where(User::email.eq(&email)).await? {
+            Some(user) => Self::link(user, profile).await,
+            None => Self::register(email, profile).await,
+        };
+
+        match result {
+            Ok(user) => Ok(Some(user)),
+            // A concurrent sign-in may have linked this identity, or the user already has another account at this provider...
+            Err(error) if db::is_unique_violation(&error) => Self::find_user(profile).await,
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn link(mut user: User, profile: &social::User) -> laravel::Result<User> {
+        db::transaction(async |_| {
+            // Whoever registered this unverified address may not own it, so drop their password and sessions...
+            if user.email_verified_at.is_none() {
+                update!(user {
+                    password: None::<PasswordHash>,
+                    email_verified_at: laravel::now(),
+                })
+                .await?;
+            }
+            create!(SocialAccount {
+                user_id: user.id,
+                provider: &profile.provider,
+                provider_id: &profile.id,
+            })
+            .await?;
+            Ok(user)
+        })
+        .await
+    }
+
+    async fn register(email: String, profile: &social::User) -> laravel::Result<User> {
         let name: String = profile
             .name
             .as_deref()
@@ -38,7 +77,7 @@ impl SocialAccount {
             .take(255)
             .collect();
 
-        let result = db::transaction(async |_| {
+        db::transaction(async |_| {
             let user = create!(User {
                 name,
                 email,
@@ -53,14 +92,7 @@ impl SocialAccount {
             .await?;
             Ok(user)
         })
-        .await;
-
-        match result {
-            Ok(user) => Ok(Some(user)),
-            // A concurrent signup may have linked this identity while we were creating it.
-            Err(error) if db::is_unique_violation(&error) => Self::find_user(profile).await,
-            Err(error) => Err(error),
-        }
+        .await
     }
 
     async fn find_user(profile: &social::User) -> laravel::Result<Option<User>> {

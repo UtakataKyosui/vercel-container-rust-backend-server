@@ -84,16 +84,6 @@ export default function Welcome({ laravelVersion }: Props) {
                                 タスクとアイテムを管理
                                 <ArrowRight data-icon="inline-end" />
                             </Link>
-                            <Link
-                                href="/register"
-                                className={buttonVariants({
-                                    variant: 'secondary',
-                                    size: 'lg',
-                                    className: 'h-11 border-border px-5 text-base',
-                                })}
-                            >
-                                アカウントを作成
-                            </Link>
                         </div>
                     </div>
                 </section>
@@ -228,11 +218,8 @@ function SiteHeader() {
                     >
                         使い方
                     </a>
-                    <Link href="/login" className={buttonVariants({ variant: 'ghost' })}>
+                    <Link href="/login" className={buttonVariants()}>
                         ログイン
-                    </Link>
-                    <Link href="/register" className={buttonVariants()}>
-                        アカウント作成
                     </Link>
                 </nav>
             </div>

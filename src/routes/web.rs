@@ -3,7 +3,7 @@ use laravel::http::middleware::{CacheHeaders, PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    google_sessions, item_images, items, registration, sessions, task_completion, task_item_preparation, task_items,
+    google_sessions, item_images, items, sessions, task_completion, task_item_preparation, task_items,
     task_prerequisites, tasks, welcome,
 };
 
@@ -12,13 +12,6 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", sessions::create);
-        route
-            .post("/login", sessions::store)
-            .middleware(Throttle::per_minute(10).bucket("login"));
-        route.get("/register", registration::create);
-        route
-            .post("/register", registration::store)
-            .middleware(Throttle::per_minute(5).bucket("registration"));
         route
             .get("/auth/google/redirect", google_sessions::create)
             .middleware(Throttle::per_minute(10).bucket("google-login"));

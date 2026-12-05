@@ -24,7 +24,7 @@ pub async fn store(auth: Auth<User>) -> laravel::Result<Redirect> {
     let Some(user) = SocialAccount::sign_in(&profile).await? else {
         return Ok(redirect!(sessions::create).with(
             "status",
-            "Google でアカウントを作成できませんでした。確認済みのメールアドレスが必要です。すでに登録済みの場合は、メールアドレスとパスワードでログインしてください。",
+            "Google でログインできませんでした。Google で確認済みのメールアドレスが必要です。",
         ));
     };
 
