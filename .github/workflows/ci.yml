@@ -16,7 +16,8 @@ defaults:
 
 concurrency:
     group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-    cancel-in-progress: true
+    # A newer push must not cancel a run that is migrating the production database.
+    cancel-in-progress: ${{ github.event_name != 'push' }}
 
 env:
     NODE_VERSION: '26.14.0'
@@ -216,9 +217,42 @@ jobs:
                   key: ${{ needs.inputs.outputs.integration-key }}
                   path: ${{ runner.temp }}/integration-passed
 
+    migrate:
+        name: Migrate production database
+        needs: [inputs, rust, typescript, integration]
+        if: >-
+            ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+                needs.inputs.result == 'success' &&
+                (needs.rust.result == 'success' || (needs.rust.result == 'skipped' && needs.inputs.outputs.rust-hit == 'true')) &&
+                (needs.typescript.result == 'success' || (needs.typescript.result == 'skipped' && needs.inputs.outputs.typescript-hit == 'true')) &&
+                (needs.integration.result == 'success' || (needs.integration.result == 'skipped' && needs.inputs.outputs.integration-hit == 'true')) }}
+        runs-on: ubuntu-24.04
+        timeout-minutes: 30
+        environment: production
+        env:
+            APP_ENV: production
+            APP_KEY: ${{ secrets.APP_KEY }}
+            DATABASE_URL: ${{ secrets.DATABASE_URL_UNPOOLED }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            - uses: dtolnay/rust-toolchain@master
+              with:
+                  toolchain: ${{ env.RUST_VERSION }}
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  shared-key: ci
+                  save-if: false
+
+            - name: Apply pending migrations
+              run: cargo run --locked -- migrate --force
+
     gate:
         name: CI Gate
-        needs: [inputs, rust, typescript, integration]
+        needs: [inputs, rust, typescript, integration, migrate]
         if: always()
         runs-on: ubuntu-24.04
         timeout-minutes: 5
@@ -232,6 +266,9 @@ jobs:
                   TYPESCRIPT_HIT: ${{ needs.inputs.outputs.typescript-hit }}
                   INTEGRATION_RESULT: ${{ needs.integration.result }}
                   INTEGRATION_HIT: ${{ needs.inputs.outputs.integration-hit }}
+                  MIGRATE_RESULT: ${{ needs.migrate.result }}
+                  EVENT_NAME: ${{ github.event_name }}
+                  REF: ${{ github.ref }}
               run: |
                   if [[ "$INPUTS_RESULT" != success ]]; then
                     echo "::error::Unable to determine CI inputs ($INPUTS_RESULT)"
@@ -250,3 +287,10 @@ jobs:
                   require_passed Rust "$RUST_RESULT" "$RUST_HIT"
                   require_passed TypeScript "$TYPESCRIPT_RESULT" "$TYPESCRIPT_HIT"
                   require_passed Integration "$INTEGRATION_RESULT" "$INTEGRATION_HIT"
+
+                  if [[ "$EVENT_NAME" == push && "$REF" == refs/heads/main ]]; then
+                    if [[ "$MIGRATE_RESULT" != success ]]; then
+                      echo "::error::Production migration did not run successfully ($MIGRATE_RESULT)"
+                      exit 1
+                    fi
+                  fi
