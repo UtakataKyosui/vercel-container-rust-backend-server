@@ -1,10 +1,13 @@
 import { Form, Link } from '@inertiajs/react';
 import { Check, RotateCcw } from 'lucide-react';
+import { useState } from 'react';
 
 import { FormField } from '@/components/form-field';
+import { ListFilters, ListFilterSelect } from '@/components/list-filters';
 import { RegistrationDialog } from '@/components/registration-dialog';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Workspace } from '@/layouts/Workspace';
+import { searchMatcher } from '@/lib/list-search';
 
 type Task = {
     id: number;
@@ -29,7 +32,19 @@ export default function Index({
     actionable: Task[];
     waiting: WaitingTask[];
 }) {
+    const [query, setQuery] = useState('');
+    const [status, setStatus] = useState('');
     const completed = tasks.filter((task) => task.completed);
+    const columns = [
+        { status: 'actionable', title: '今できること', indicator: 'bg-sky-500', tasks: actionable },
+        { status: 'waiting', title: '待ち', indicator: 'bg-amber-500', tasks: waiting },
+        { status: 'completed', title: '完了', indicator: 'bg-emerald-500', tasks: completed },
+    ];
+    const matches = searchMatcher(query);
+    const results = columns
+        .filter((column) => !status || column.status === status)
+        .map((column) => ({ ...column, tasks: column.tasks.filter((task) => matches(task.title)) }));
+    const count = results.reduce((total, column) => total + column.tasks.length, 0);
 
     return (
         <Workspace
@@ -41,16 +56,52 @@ export default function Index({
                 </RegistrationDialog>
             }
         >
-            {actionable.length > 0 && (
+            <ListFilters
+                label="タスクを検索"
+                placeholder="タスク名"
+                query={query}
+                onQueryChange={setQuery}
+                count={count}
+                active={query !== '' || status !== ''}
+                onReset={() => {
+                    setQuery('');
+                    setStatus('');
+                }}
+            >
+                <ListFilterSelect label="状態" value={status} onChange={setStatus}>
+                    <option value="">すべての状態</option>
+                    {columns.map((column) => (
+                        <option key={column.status} value={column.status}>
+                            {column.title}
+                        </option>
+                    ))}
+                </ListFilterSelect>
+            </ListFilters>
+            {results.some((column) => column.status === 'actionable' && column.tasks.length > 0) && (
                 <p className="text-sm text-muted-foreground">
                     完了にすると、必要なアイテムの在庫が必要数ぶん減ります。
                 </p>
             )}
-            <div role="region" aria-label="タスクのカンバン" className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <TaskColumn title="今できること" indicator="bg-sky-500" tasks={actionable} />
-                <TaskColumn title="待ち" indicator="bg-amber-500" tasks={waiting} />
-                <TaskColumn title="完了" indicator="bg-emerald-500" tasks={completed} />
-            </div>
+            {count === 0 && query.trim() !== '' ? (
+                <p className="rounded-xl border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
+                    該当するタスクはありません。
+                </p>
+            ) : (
+                <div
+                    role="region"
+                    aria-label="タスクのカンバン"
+                    className={`grid grid-cols-1 gap-4 ${status ? '' : 'md:grid-cols-3'}`}
+                >
+                    {results.map((column) => (
+                        <TaskColumn
+                            key={column.status}
+                            title={column.title}
+                            indicator={column.indicator}
+                            tasks={column.tasks}
+                        />
+                    ))}
+                </div>
+            )}
         </Workspace>
     );
 }
