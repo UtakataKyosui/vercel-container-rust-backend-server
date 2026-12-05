@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 
+import { CategoryTags } from '@/components/category-tags';
 import { buttonVariants } from '@/components/ui/button';
 import { Workspace } from '@/layouts/Workspace';
 
@@ -8,7 +9,7 @@ type Props = {
         id: number;
         name: string;
         description: string | null;
-        category: string | null;
+        categories: string[];
         image_url: string | null;
         stock: number | null;
     };
@@ -39,7 +40,9 @@ export default function Show({ item }: Props) {
                     <dl className="grid gap-3 text-sm wrap-anywhere">
                         <div className="grid gap-0.5">
                             <dt className="text-muted-foreground">カテゴリ</dt>
-                            <dd>{item.category ?? '未設定'}</dd>
+                            <dd>
+                                <CategoryTags categories={item.categories} empty="未設定" />
+                            </dd>
                         </div>
                         <div className="grid gap-0.5">
                             <dt className="text-muted-foreground">在庫</dt>

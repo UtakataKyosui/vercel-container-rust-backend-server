@@ -55,6 +55,7 @@ pub async fn store(
     Valid(form): Valid<ItemForm>,
 ) -> laravel::Result<Redirect> {
     let image = normalized(form.image).await?;
+    let category = normalized_category(form.category.as_deref());
     let image_version = image.as_ref().map(|_| new_version());
 
     let item_id = db::transaction(async |_| {
@@ -62,7 +63,7 @@ pub async fn store(
             user_id: user.id,
             name: form.name.clone(),
             description: form.description.clone(),
-            category: form.category.clone(),
+            category,
             image_version,
             stock: form.stock,
         })
@@ -98,6 +99,7 @@ pub async fn update(
 ) -> laravel::Result<Redirect> {
     let mut item = Item::find_for_user(user.id, id).await?;
     let uploaded = normalized(form.image).await?;
+    let category = normalized_category(form.category.as_deref());
     let image_version = match &uploaded {
         Some(_) => Some(new_version()),
         None if form.remove_image => None,
@@ -115,7 +117,7 @@ pub async fn update(
         update!(item {
             name: form.name.clone(),
             description: form.description.clone(),
-            category: form.category.clone(),
+            category,
             image_version,
             stock,
         })
@@ -131,6 +133,11 @@ pub async fn update(
     .await?;
 
     Ok(google_drive::sync_changes(user.id, &[item_id], redirect!(index)).await)
+}
+
+fn normalized_category(category: Option<&str>) -> Option<String> {
+    let categories = Item::parse_categories(category.unwrap_or_default());
+    (!categories.is_empty()).then(|| categories.join(","))
 }
 
 /// Resizes the upload off the async runtime; bytes that are not a decodable image fail the `image` field.

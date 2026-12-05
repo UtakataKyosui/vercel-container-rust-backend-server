@@ -1,6 +1,6 @@
 import { Form } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
-import { useId, useRef, type ComponentRef, type ReactNode } from 'react';
+import { Fragment, useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 
@@ -14,6 +14,7 @@ export function RegistrationDialog({ action, title, children }: Props) {
     const titleId = useId();
     const dialog = useRef<HTMLDialogElement>(null);
     const form = useRef<ComponentRef<typeof Form>>(null);
+    const [registration, setRegistration] = useState(0);
 
     return (
         <>
@@ -38,12 +39,15 @@ export function RegistrationDialog({ action, title, children }: Props) {
                     method="post"
                     options={{ preserveScroll: true }}
                     resetOnSuccess
-                    onSuccess={() => dialog.current?.close()}
+                    onSuccess={() => {
+                        dialog.current?.close();
+                        setRegistration((current) => current + 1);
+                    }}
                     className="grid gap-4"
                 >
                     {({ errors, processing }) => (
                         <>
-                            {children(errors)}
+                            <Fragment key={registration}>{children(errors)}</Fragment>
                             <div className="flex flex-wrap justify-end gap-2">
                                 <Button
                                     type="button"

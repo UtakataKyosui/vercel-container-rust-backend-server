@@ -29,6 +29,7 @@ pub struct ItemResource {
     name: String,
     description: Option<String>,
     category: Option<String>,
+    categories: Vec<String>,
     image_url: Option<String>,
     stock: Option<i32>,
 }
@@ -48,8 +49,18 @@ impl Item {
             .await?
             .into_iter()
             .flatten()
-            .filter(|category| !category.is_empty())
+            .flat_map(|category| Self::parse_categories(&category))
             .collect())
+    }
+
+    pub fn parse_categories(category: &str) -> Vec<String> {
+        let mut categories = Vec::new();
+        for name in category.split([',', '、', '，']).map(str::trim) {
+            if !name.is_empty() && !categories.iter().any(|existing| existing == name) {
+                categories.push(name.to_owned());
+            }
+        }
+        categories
     }
 
     pub fn resource(self) -> ItemResource {
@@ -61,6 +72,7 @@ impl Item {
             id: self.id,
             name: self.name,
             description: self.description,
+            categories: Self::parse_categories(self.category.as_deref().unwrap_or_default()),
             category: self.category,
             image_url,
             stock: self.stock,
