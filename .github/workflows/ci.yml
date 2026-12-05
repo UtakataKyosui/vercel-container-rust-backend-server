@@ -232,7 +232,7 @@ jobs:
         env:
             APP_ENV: production
             APP_KEY: ${{ secrets.APP_KEY }}
-            DATABASE_URL: ${{ secrets.DATABASE_URL }}
+            DATABASE_URL: ${{ secrets.DATABASE_URL_UNPOOLED }}
         steps:
             - uses: actions/checkout@v7
               with:
