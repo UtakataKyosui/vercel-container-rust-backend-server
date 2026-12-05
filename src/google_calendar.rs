@@ -38,7 +38,7 @@ pub async fn save_event(account: &mut SocialAccount, task: &mut Task) -> laravel
     let (Some(starts_at), Some(ends_at)) = (task.starts_at, task.ends_at) else {
         return Ok(Outcome::Unscheduled);
     };
-    let Some(access) = access_token(account).await? else {
+    let Some(mut access) = access_token(account, false).await? else {
         return Ok(Outcome::Disconnected);
     };
 
@@ -51,17 +51,18 @@ pub async fn save_event(account: &mut SocialAccount, task: &mut Task) -> laravel
         "status": "confirmed",
     });
 
-    let mut response = match &task.google_event_id {
-        Some(id) => {
-            client::patch(format!("{EVENTS_URL}/{id}"))
-                .token(&access)
-                .json(&body)
-                .await?
-        }
-        None => client::post(EVENTS_URL).token(&access).json(&body).await?,
-    };
-    if task.google_event_id.is_some() && (response.status() == 404 || response.status() == 410) {
-        response = client::post(EVENTS_URL).token(&access).json(&body).await?;
+    let event_id = task.google_event_id.as_deref();
+    let mut response = send(event_id, &access, &body).await?;
+    // Google can revoke an access token before it expires, so retry once with a fresh one...
+    if response.status() == 401 {
+        let Some(fresh) = access_token(account, true).await? else {
+            return Ok(Outcome::Disconnected);
+        };
+        access = fresh;
+        response = send(event_id, &access, &body).await?;
+    }
+    if event_id.is_some() && (response.status() == 404 || response.status() == 410) {
+        response = send(None, &access, &body).await?;
     }
     if response.status() == 401 || is_missing_permission(&response) {
         account.disconnect_calendar().await?;
@@ -106,6 +107,14 @@ pub fn description(items: &[RequiredItem], prerequisites: &[Task]) -> String {
     lines.join("\n")
 }
 
+async fn send(event_id: Option<&str>, access: &str, body: &Value) -> laravel::Result<client::Response> {
+    let request = match event_id {
+        Some(id) => client::patch(format!("{EVENTS_URL}/{id}")),
+        None => client::post(EVENTS_URL),
+    };
+    Ok(request.token(access).json(body).await?)
+}
+
 /// A 403 also covers rate limits, which must not drop the user's access...
 fn is_missing_permission(response: &client::Response) -> bool {
     response.status() == 403
@@ -116,13 +125,14 @@ fn is_missing_permission(response: &client::Response) -> bool {
         })
 }
 
-async fn access_token(account: &mut SocialAccount) -> laravel::Result<Option<String>> {
+async fn access_token(account: &mut SocialAccount, refresh: bool) -> laravel::Result<Option<String>> {
     let Some(token) = account.token.as_deref().filter(|token| is_granted(token)).cloned() else {
         return Ok(None);
     };
-    if !token
-        .expires_at
-        .is_some_and(|expires_at| expires_at.minus(1.minute()).is_past())
+    if !refresh
+        && !token
+            .expires_at
+            .is_some_and(|expires_at| expires_at.minus(1.minute()).is_past())
     {
         return Ok(Some(token.access));
     }

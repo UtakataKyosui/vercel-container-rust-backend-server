@@ -404,3 +404,53 @@ async fn the_description_lists_items_and_prerequisites(_app: Application) -> lar
     );
     Ok(())
 }
+
+#[laravel::test(app = app_with_google)]
+async fn only_the_calendar_connection_asks_for_offline_calendar_access(app: Application) -> laravel::Result<()> {
+    let (user, _) = google_user(None).await?;
+
+    let connect = app.get("/calendar/connection").acting_as(&user).await;
+    let location = connect.header("location").expect("redirects to Google");
+    assert!(location.starts_with("https://accounts.google.com/"), "{location}");
+    for parameter in ["access_type=offline", "prompt=consent", "calendar.events"] {
+        assert!(location.contains(parameter), "missing {parameter}: {location}");
+    }
+
+    let sign_in = app.get("/auth/google/redirect").await;
+    let location = sign_in.header("location").expect("redirects to Google");
+    assert!(!location.contains("calendar.events"), "{location}");
+    assert!(!location.contains("access_type"), "{location}");
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_google)]
+async fn a_rejected_access_token_is_refreshed_and_retried_once(app: Application) -> laravel::Result<()> {
+    let (user, account) = google_user(Some(calendar_token(laravel::now().timestamp().plus(1.hour())))).await?;
+    let task = scheduled_task(&user).await?;
+    let http = client::fake()
+        .with(
+            "oauth2.googleapis.com/token",
+            json!({ "access_token": "fresh-access", "expires_in": 3599 }),
+        )
+        .with(
+            "www.googleapis.com/*",
+            client::sequence().push(401).push(json!({ "id": "event-1" })),
+        )
+        .prevent_stray_requests();
+
+    app.put(format!("/tasks/{}/calendar-event", task.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+
+    http.assert_sent(|request| request.has_header("authorization", "Bearer fresh-access"));
+    assert_eq!(reload_task(&task).await?.google_event_id.as_deref(), Some("event-1"));
+    let account = reload_account(&account).await?;
+    assert_eq!(
+        account.token.as_deref().map(|token| token.access.as_str()),
+        Some("fresh-access")
+    );
+
+    Ok(())
+}
