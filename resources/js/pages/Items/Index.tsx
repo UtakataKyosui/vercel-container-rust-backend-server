@@ -4,9 +4,11 @@ import { useState } from 'react';
 
 import { CategoryTags } from '@/components/category-tags';
 import { ItemFields } from '@/components/item-fields';
+import { ListFilters, ListFilterSelect } from '@/components/list-filters';
 import { RegistrationDialog } from '@/components/registration-dialog';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Workspace } from '@/layouts/Workspace';
+import { searchMatcher } from '@/lib/list-search';
 
 type Item = {
     id: number;
@@ -27,8 +29,16 @@ type Props = {
 const ALL = '';
 
 export default function Index({ items, categories, driveAvailable, driveConnected }: Props) {
+    const [query, setQuery] = useState('');
+    const [stockFilter, setStockFilter] = useState(ALL);
     const [filter, setFilter] = useState(ALL);
     const visible = filter === ALL ? items : items.filter((item) => item.categories.includes(filter));
+
+    const matches = searchMatcher(query);
+    const results = visible.filter((item) => {
+        const stock = item.stock === null ? 'untracked' : item.stock === 0 ? 'out-of-stock' : 'in-stock';
+        return (stockFilter === ALL || stock === stockFilter) && matches(item.name, item.description);
+    });
 
     return (
         <Workspace
@@ -66,35 +76,46 @@ export default function Index({ items, categories, driveAvailable, driveConnecte
                     </div>
                 </section>
             )}
-            {categories.length > 0 && (
-                <div role="group" aria-label="カテゴリで絞り込み" className="flex flex-wrap gap-2">
-                    {[ALL, ...categories].map((category) => (
-                        <button
-                            key={category}
-                            type="button"
-                            aria-pressed={filter === category}
-                            onClick={() => setFilter(category)}
-                            className={`min-h-9 max-w-full rounded-full border px-3 py-1 text-sm wrap-anywhere ${
-                                filter === category ? 'border-primary bg-primary text-primary-foreground' : 'bg-card'
-                            }`}
-                        >
-                            {category === ALL ? 'すべて' : category}
-                        </button>
+            <ListFilters
+                label="アイテムを検索"
+                placeholder="アイテム名・説明"
+                query={query}
+                onQueryChange={setQuery}
+                count={results.length}
+                active={query !== '' || filter !== ALL || stockFilter !== ALL}
+                onReset={() => {
+                    setQuery('');
+                    setFilter(ALL);
+                    setStockFilter(ALL);
+                }}
+            >
+                <ListFilterSelect label="カテゴリ" value={filter} onChange={setFilter}>
+                    <option value={ALL}>すべてのカテゴリ</option>
+                    {categories.map((category) => (
+                        <option key={category} value={category}>
+                            {category}
+                        </option>
                     ))}
-                </div>
-            )}
-            {visible.length === 0 ? (
+                </ListFilterSelect>
+                <ListFilterSelect label="在庫" value={stockFilter} onChange={setStockFilter}>
+                    <option value={ALL}>すべての在庫状態</option>
+                    <option value="in-stock">在庫あり</option>
+                    <option value="out-of-stock">在庫切れ</option>
+                    <option value="untracked">在庫管理なし</option>
+                </ListFilterSelect>
+            </ListFilters>
+            {results.length === 0 ? (
                 <p className="rounded-xl border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
                     {items.length === 0 ? 'アイテムはまだありません。' : '該当するアイテムはありません。'}
                 </p>
             ) : (
                 <>
                     <ul aria-label="アイテム一覧" className="grid gap-3 md:hidden">
-                        {visible.map((item) => (
+                        {results.map((item) => (
                             <ItemCard key={item.id} item={item} />
                         ))}
                     </ul>
-                    <ItemTable items={visible} />
+                    <ItemTable items={results} />
                 </>
             )}
         </Workspace>
