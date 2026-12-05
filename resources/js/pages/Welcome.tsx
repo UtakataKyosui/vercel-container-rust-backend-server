@@ -208,12 +208,12 @@ export default function Welcome({ laravelVersion }: Props) {
 function SiteHeader() {
     return (
         <header className="fixed inset-x-0 top-0 z-20 border-b border-border bg-background/70 backdrop-blur">
-            <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+            <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
                 <Link href="/" className="flex shrink-0 items-center gap-2 font-semibold whitespace-nowrap">
                     <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
                         <Check className="size-4" strokeWidth={3} />
                     </span>
-                    Tasks &amp; Items
+                    <span className="sr-only sm:not-sr-only">Tasks &amp; Items</span>
                 </Link>
                 <nav aria-label="メインメニュー" className="flex items-center gap-1 sm:gap-2">
                     <a
