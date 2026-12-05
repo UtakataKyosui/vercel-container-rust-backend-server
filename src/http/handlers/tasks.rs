@@ -2,10 +2,11 @@ use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::time::Timestamp;
 
 use serde::Serialize;
 
-use crate::models::{Item, Readiness, Task, User};
+use crate::models::{Item, Readiness, SocialAccount, Task, User};
 
 #[derive(Serialize)]
 struct AvailableItem {
@@ -19,6 +20,10 @@ struct AvailableItem {
 pub struct TaskForm {
     #[validate(required, max_length(255))]
     title: String,
+    #[validate(required_with(ends_at), label = "開始日時")]
+    starts_at: Option<Timestamp>,
+    #[validate(required_with(starts_at), after(starts_at), label = "終了日時")]
+    ends_at: Option<Timestamp>,
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
@@ -75,9 +80,22 @@ pub async fn edit(Authenticated(user): Authenticated<User>, Params(id): Params<u
         })
         .collect::<Vec<_>>();
 
+    let calendar_connected = SocialAccount::google_for(user.id)
+        .await?
+        .is_some_and(|account| account.has_calendar_access());
+    let calendar_registered = task.google_event_id.is_some();
+
     Ok(inertia::render(
         "Tasks/Edit",
-        props! { task, prerequisites, available_prerequisites, required_items, available_items },
+        props! {
+            task,
+            prerequisites,
+            available_prerequisites,
+            required_items,
+            available_items,
+            calendar_connected,
+            calendar_registered,
+        },
     ))
 }
 

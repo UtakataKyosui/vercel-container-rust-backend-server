@@ -1,9 +1,10 @@
+pub mod calendar_connection;
 pub mod google_drive_connections;
 pub mod google_sessions;
 pub mod item_images;
 pub mod items;
-pub mod registration;
 pub mod sessions;
+pub mod task_calendar_events;
 pub mod task_completion;
 pub mod task_item_preparation;
 pub mod task_items;

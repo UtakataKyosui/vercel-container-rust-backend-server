@@ -2,44 +2,30 @@ use app::models::User;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
-async fn registration_starts_a_session(app: Application) {
-    app.get("/register").await.assert_inertia().component("Auth/Register");
+async fn password_login_and_registration_are_not_available(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
 
-    let registration = app
-        .post("/register")
-        .form([
-            ("name", "Taylor"),
-            ("email", "Taylor@example.com"),
-            ("password", "a-long-test-password"),
-            ("password_confirmation", "a-long-test-password"),
-        ])
-        .await;
+    app.get("/login").await.assert_inertia().component("Auth/Login");
+    app.get("/register").await.assert_not_found();
+    app.post("/login")
+        .form([("email", user.email.as_str()), ("password", "password")])
+        .await
+        .assert_status(405);
 
-    registration.assert_redirect_to("/workspace").assert_authenticated();
-    app.assert_database_has("users", json!({"email": "taylor@example.com"}))
-        .await;
-    app.get("/tasks").with_cookies_from(&registration).await.assert_ok();
+    Ok(())
 }
 
 #[laravel::test]
-async fn login_and_logout_control_access_to_the_workspace(app: Application) -> laravel::Result<()> {
+async fn logout_ends_access_to_the_workspace(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
 
     app.get("/workspace").await.assert_redirect_to("/login");
-    app.get("/login").await.assert_inertia().component("Auth/Login");
-    app.post("/login")
-        .form([("email", user.email.as_str()), ("password", "incorrect")])
+    app.get("/workspace")
+        .acting_as(&user)
         .await
-        .assert_invalid(&["email"])
-        .assert_guest();
+        .assert_redirect_to("/tasks");
 
-    let login = app
-        .post("/login")
-        .form([("email", user.email.as_str()), ("password", "password")])
-        .await;
-    login.assert_redirect_to("/workspace").assert_authenticated_as(&user);
-
-    let logout = app.post("/logout").with_cookies_from(&login).await;
+    let logout = app.post("/logout").acting_as(&user).await;
     logout.assert_redirect_to("/login").assert_guest();
     app.get("/workspace")
         .with_cookies_from(&logout)

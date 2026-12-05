@@ -13,11 +13,7 @@ fn app_with_google() -> Application {
 }
 
 #[laravel::test(app = app_with_google)]
-async fn guests_can_register_and_return_with_the_same_google_account(app: Application) -> laravel::Result<()> {
-    app.get("/register")
-        .await
-        .assert_inertia()
-        .equals("googleLoginEnabled", true);
+async fn guests_can_sign_up_and_return_with_the_same_google_account(app: Application) -> laravel::Result<()> {
     let login = app.get("/login").await;
     let page = login.assert_inertia();
     page.equals("googleLoginEnabled", true);
@@ -57,12 +53,6 @@ async fn guests_can_register_and_return_with_the_same_google_account(app: Applic
         json!({"user_id": user.id, "provider": "google", "provider_id": "google-123"}),
     )
     .await;
-    app.post("/login")
-        .form([("email", "taylor@example.com"), ("password", "password")])
-        .await
-        .assert_invalid(&["email"])
-        .assert_guest();
-
     drop(social);
     let _social = social::fake().with(
         Provider::GOOGLE,
@@ -78,27 +68,63 @@ async fn guests_can_register_and_return_with_the_same_google_account(app: Applic
 }
 
 #[laravel::test]
-async fn matching_email_does_not_grant_access_to_an_existing_account(app: Application) -> laravel::Result<()> {
-    let user = User::factory().unverified().create().await?;
+async fn verified_google_email_links_an_existing_account(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
     let _social = social::fake().with(
         Provider::GOOGLE,
         social::User::fake("google-456").verified_email(user.email.to_uppercase()),
     );
 
-    let callback = app.get("/auth/google/callback").await;
-    callback.assert_redirect_to("/login").assert_guest();
-    app.get("/login")
-        .with_cookies_from(&callback)
+    app.get("/auth/google/callback")
         .await
-        .assert_inertia()
-        .has("status");
-    app.assert_database_count("users", 1).await;
-    app.assert_database_count("social_accounts", 0).await;
-
-    app.post("/login")
-        .form([("email", user.email.as_str()), ("password", "password")])
-        .await
+        .assert_redirect_to("/workspace")
         .assert_authenticated_as(&user);
+    app.assert_database_count("users", 1).await;
+    app.assert_database_has(
+        "social_accounts",
+        json!({"user_id": user.id, "provider": "google", "provider_id": "google-456"}),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn linking_an_unverified_account_drops_its_password(app: Application) -> laravel::Result<()> {
+    let user = User::factory().unverified().create().await?;
+    let _social = social::fake().with(
+        Provider::GOOGLE,
+        social::User::fake("google-456").verified_email(&user.email),
+    );
+
+    app.get("/auth/google/callback").await.assert_authenticated_as(&user);
+
+    let user = User::query().filter(User::id.eq(user.id)).first_or_fail().await?;
+    assert!(user.password.is_none());
+    assert!(user.email_verified_at.is_some());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn another_google_account_with_the_same_email_is_refused(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let first = social::fake().with(
+        Provider::GOOGLE,
+        social::User::fake("google-first").verified_email(&user.email),
+    );
+    app.get("/auth/google/callback").await.assert_authenticated_as(&user);
+    drop(first);
+
+    let _second = social::fake().with(
+        Provider::GOOGLE,
+        social::User::fake("google-second").verified_email(&user.email),
+    );
+    app.get("/auth/google/callback")
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+    app.assert_database_count("social_accounts", 1).await;
 
     Ok(())
 }

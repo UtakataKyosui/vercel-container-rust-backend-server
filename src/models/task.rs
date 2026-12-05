@@ -14,6 +14,10 @@ pub struct Task {
     pub title: String,
     #[default]
     pub completed: bool,
+    pub starts_at: Option<Timestamp>,
+    pub ends_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub google_event_id: Option<String>,
     #[serde(skip)]
     pub created_at: Timestamp,
     #[serde(skip)]

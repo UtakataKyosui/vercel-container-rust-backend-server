@@ -3,8 +3,8 @@ use laravel::http::middleware::{CacheHeaders, PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    google_drive_connections, google_sessions, item_images, items, registration, sessions, task_completion,
-    task_item_preparation, task_items, task_prerequisites, tasks, welcome,
+    calendar_connection, google_drive_connections, google_sessions, item_images, items, sessions, task_calendar_events,
+    task_completion, task_item_preparation, task_items, task_prerequisites, tasks, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -13,27 +13,26 @@ pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", sessions::create);
         route
-            .post("/login", sessions::store)
-            .middleware(Throttle::per_minute(10).bucket("login"));
-        route.get("/register", registration::create);
-        route
-            .post("/register", registration::store)
-            .middleware(Throttle::per_minute(5).bucket("registration"));
-        route
             .get("/auth/google/redirect", google_sessions::create)
             .middleware(Throttle::per_minute(10).bucket("google-login"));
-        route
-            .get("/auth/google/callback", google_sessions::store)
-            .middleware(Throttle::per_minute(10).bucket("google-callback"));
     });
+
+    // Shared by sign-in and the calendar consent of a signed-in user...
+    route
+        .get("/auth/google/callback", google_sessions::store)
+        .middleware(Throttle::per_minute(10).bucket("google-callback"));
 
     route.middleware(Authenticate).group(|route| {
         route.get("/workspace", sessions::home);
         route.post("/logout", sessions::destroy);
+        route
+            .get("/calendar/connection", calendar_connection::create)
+            .middleware(Throttle::per_minute(10).bucket("calendar-connection"));
         route.get("/tasks", tasks::index);
         route.post("/tasks", tasks::store);
         route.get("/tasks/{task}/edit", tasks::edit);
         route.put("/tasks/{task}", tasks::update);
+        route.put("/tasks/{task}/calendar-event", task_calendar_events::store);
         route.put("/tasks/{task}/completion", task_completion::store);
         route.delete("/tasks/{task}/completion", task_completion::destroy);
         route.post("/tasks/{task}/prerequisites", task_prerequisites::store);
