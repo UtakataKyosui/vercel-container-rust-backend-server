@@ -1,10 +1,12 @@
-use laravel::auth::social::{self, Provider};
+use laravel::auth::social::{self, Provider, Token};
+use laravel::crypt::Encrypted;
 use laravel::db;
 use laravel::hash::PasswordHash;
 use laravel::model::{create, model, update};
 use laravel::time::Timestamp;
 
 use super::User;
+use crate::google_calendar;
 
 #[model]
 pub struct SocialAccount {
@@ -12,6 +14,8 @@ pub struct SocialAccount {
     pub user_id: u64,
     pub provider: Provider,
     pub provider_id: String,
+    #[serde(skip)]
+    pub token: Option<Encrypted<Token>>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -43,6 +47,35 @@ impl SocialAccount {
             Err(error) if db::is_unique_violation(&error) => Self::find_user(profile).await,
             Err(error) => Err(error),
         }
+    }
+
+    pub async fn google_for(user_id: u64) -> laravel::Result<Option<Self>> {
+        Self::first_where(Self::user_id.eq(user_id) & Self::provider.eq(Provider::GOOGLE)).await
+    }
+
+    pub fn has_calendar_access(&self) -> bool {
+        self.token.as_deref().is_some_and(google_calendar::is_granted)
+    }
+
+    /// Stores the tokens from a calendar consent, but only for the Google account already linked to this user.
+    pub async fn connect_calendar(user: &User, profile: &social::User) -> laravel::Result<bool> {
+        let Some(mut account) = Self::google_for(user.id).await? else {
+            return Ok(false);
+        };
+        if account.provider_id != profile.id {
+            return Ok(false);
+        }
+
+        update!(account {
+            token: profile.token.clone()
+        })
+        .await?;
+        Ok(true)
+    }
+
+    pub async fn disconnect_calendar(&mut self) -> laravel::Result<()> {
+        update!(self { token: None::<Token> }).await?;
+        Ok(())
     }
 
     async fn link(mut user: User, profile: &social::User) -> laravel::Result<User> {

@@ -22,6 +22,18 @@ Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in your local `.env` or the de
 
 On first sign-in, a Google account whose email Google has verified is linked to an existing user with the same email. If that user's email was never verified, their password is cleared first, which also ends their existing sessions. A user who is already linked to one Google account cannot be reached from another.
 
+### Google Calendar
+
+A task with a start and end time can be added to the user's primary Google Calendar from its edit page. The event description lists the task's required items (quantity, whether each is prepared, and any stock shortage) and its prerequisite tasks. Pressing the button again updates the same event, and an event deleted in Google Calendar is created again.
+
+Calendar access is requested separately from sign-in. **Google カレンダーと連携** asks for the `https://www.googleapis.com/auth/calendar.events` scope with offline access and returns to the same `/auth/google/callback`. The callback stores the encrypted tokens only when the consenting Google account is the one linked to the signed-in user. Expired access tokens are refreshed automatically. When Google rejects the refresh token, the stored tokens are dropped and the user is asked to connect again.
+
+To enable it for your OAuth client:
+
+- Enable the [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) in the same Google Cloud project.
+- Add the `.../auth/calendar.events` scope under **Data Access** in Google Auth Platform. It is a sensitive scope, so a production app with external users needs Google's verification.
+- While the app's publishing status is **Testing**, only test users can consent, and Google expires their refresh tokens after 7 days. Users then connect again from the task page.
+
 ## Deploying to Vercel
 
 Vercel detects `Dockerfile.vercel` at the project root. The image runs the release binary with prebuilt Vite assets and listens on `PORT`, which defaults to `80`. [Vercel container deployment guide](https://vercel.com/kb/guide/docker)

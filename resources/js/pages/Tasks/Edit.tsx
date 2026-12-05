@@ -1,6 +1,7 @@
 import { Form, Link } from '@inertiajs/react';
-import { Check, RotateCcw, X } from 'lucide-react';
+import { CalendarPlus, Check, RotateCcw, X } from 'lucide-react';
 
+import { DateTimeField } from '@/components/date-time-field';
 import { FormField } from '@/components/form-field';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Workspace } from '@/layouts/Workspace';
@@ -9,15 +10,27 @@ type TaskSummary = { id: number; title: string; completed: boolean };
 type ItemSummary = { id: number; name: string; stock: number | null };
 type RequiredItem = ItemSummary & { prepared: boolean; quantity: number };
 
+type Task = { id: number; title: string; completed: boolean; starts_at: string | null; ends_at: string | null };
+
 type Props = {
-    task: { id: number; title: string; completed: boolean };
+    task: Task;
     prerequisites: TaskSummary[];
     available_prerequisites: TaskSummary[];
     required_items: RequiredItem[];
     available_items: ItemSummary[];
+    calendar_connected: boolean;
+    calendar_registered: boolean;
 };
 
-export default function Edit({ task, prerequisites, available_prerequisites, required_items, available_items }: Props) {
+export default function Edit({
+    task,
+    prerequisites,
+    available_prerequisites,
+    required_items,
+    available_items,
+    calendar_connected,
+    calendar_registered,
+}: Props) {
     return (
         <Workspace title="タスクを編集">
             <Form action={`/tasks/${task.id}`} method="put" className="grid gap-4 rounded-xl border bg-card p-4 sm:p-5">
@@ -30,6 +43,20 @@ export default function Edit({ task, prerequisites, available_prerequisites, req
                             defaultValue={task.title}
                             error={errors.title}
                         />
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <DateTimeField
+                                name="starts_at"
+                                label="開始日時"
+                                defaultValue={task.starts_at}
+                                error={errors.starts_at}
+                            />
+                            <DateTimeField
+                                name="ends_at"
+                                label="終了日時"
+                                defaultValue={task.ends_at}
+                                error={errors.ends_at}
+                            />
+                        </div>
                         <div className="flex flex-wrap gap-2">
                             <Button type="submit" size="lg" disabled={processing}>
                                 保存
@@ -41,6 +68,8 @@ export default function Edit({ task, prerequisites, available_prerequisites, req
                     </>
                 )}
             </Form>
+
+            <CalendarSection task={task} connected={calendar_connected} registered={calendar_registered} />
 
             <section aria-labelledby="prerequisites-heading" className="grid gap-3">
                 <h2 id="prerequisites-heading" className="text-lg font-semibold">
@@ -251,5 +280,35 @@ function Select({
                 </p>
             )}
         </div>
+    );
+}
+
+function CalendarSection({ task, connected, registered }: { task: Task; connected: boolean; registered: boolean }) {
+    return (
+        <section aria-labelledby="calendar-heading" className="grid gap-3 rounded-xl border bg-card p-4 sm:p-5">
+            <h2 id="calendar-heading" className="text-lg font-semibold">
+                Google カレンダー
+            </h2>
+            <p className="text-sm text-muted-foreground">予定の説明欄に、必要なアイテムと先行タスクを書き出します。</p>
+            {!task.starts_at || !task.ends_at ? (
+                <p className="text-sm text-muted-foreground">開始日時と終了日時を保存すると登録できます。</p>
+            ) : !connected ? (
+                <Link
+                    href={`/calendar/connection?task=${task.id}`}
+                    className={buttonVariants({ variant: 'outline', className: 'justify-self-start' })}
+                >
+                    Google カレンダーと連携
+                </Link>
+            ) : (
+                <Form action={`/tasks/${task.id}/calendar-event`} method="put" options={{ preserveScroll: true }}>
+                    {({ processing }) => (
+                        <Button type="submit" disabled={processing}>
+                            <CalendarPlus aria-hidden />
+                            {registered ? 'カレンダーの予定を更新' : 'カレンダーに登録'}
+                        </Button>
+                    )}
+                </Form>
+            )}
+        </section>
     );
 }
