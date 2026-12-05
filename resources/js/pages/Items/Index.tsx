@@ -1,7 +1,9 @@
 import { Form, Link } from '@inertiajs/react';
+import { ImageOff } from 'lucide-react';
 import { useState } from 'react';
 
 import { ItemFields } from '@/components/item-fields';
+import { RegistrationDialog } from '@/components/registration-dialog';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Workspace } from '@/layouts/Workspace';
 
@@ -28,7 +30,15 @@ export default function Index({ items, categories, driveAvailable, driveConnecte
     const visible = filter === ALL ? items : items.filter((item) => item.category === filter);
 
     return (
-        <Workspace title="アイテム">
+        <Workspace
+            title="アイテム"
+            wide
+            action={
+                <RegistrationDialog action="/items" title="アイテムを登録">
+                    {(errors) => <ItemFields errors={errors} categories={categories} />}
+                </RegistrationDialog>
+            }
+        >
             {driveAvailable && (
                 <section aria-label="Google Drive" className="grid gap-3 rounded-xl border bg-card p-4 sm:p-5">
                     <p className="text-sm">
@@ -55,21 +65,6 @@ export default function Index({ items, categories, driveAvailable, driveConnecte
                     </div>
                 </section>
             )}
-            <Form
-                action="/items"
-                method="post"
-                resetOnSuccess
-                className="grid gap-4 rounded-xl border bg-card p-4 sm:p-5"
-            >
-                {({ errors, processing }) => (
-                    <>
-                        <ItemFields errors={errors} categories={categories} />
-                        <Button type="submit" size="lg" disabled={processing} className="justify-self-start">
-                            アイテムを登録
-                        </Button>
-                    </>
-                )}
-            </Form>
             {categories.length > 0 && (
                 <div role="group" aria-label="カテゴリで絞り込み" className="flex flex-wrap gap-2">
                     {[ALL, ...categories].map((category) => (
@@ -87,66 +82,108 @@ export default function Index({ items, categories, driveAvailable, driveConnecte
                     ))}
                 </div>
             )}
-            {visible.length === 0 ? (
-                <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-                    {items.length === 0 ? 'アイテムはまだありません。' : '該当するアイテムはありません。'}
-                </p>
-            ) : (
-                <ul aria-label="登録したアイテム" className="divide-y rounded-xl border bg-card">
-                    {visible.map((item) => (
-                        <li key={item.id} className="flex items-center gap-3 p-4 sm:px-5">
-                            <Link href={`/items/${item.id}`} aria-hidden tabIndex={-1} className="shrink-0">
-                                {item.image_url ? (
-                                    <img
-                                        src={item.image_url}
-                                        alt=""
-                                        loading="lazy"
-                                        className="size-14 rounded-lg border object-cover"
-                                    />
-                                ) : (
-                                    <div className="flex size-14 items-center justify-center rounded-lg border bg-muted text-xs text-muted-foreground">
-                                        No image
-                                    </div>
-                                )}
-                            </Link>
-                            <div className="grid min-w-0 flex-1 gap-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <Link
-                                        href={`/items/${item.id}`}
-                                        className="min-w-0 font-medium break-words hover:underline"
-                                    >
-                                        {item.name}
-                                    </Link>
-                                    {item.category && (
-                                        <span className="rounded-full bg-secondary px-2 py-0.5 text-xs">
-                                            {item.category}
-                                        </span>
-                                    )}
-                                </div>
-                                {item.description && (
-                                    <p className="line-clamp-2 text-sm break-words text-muted-foreground">
-                                        {item.description}
-                                    </p>
-                                )}
-                                {item.stock === null ? (
-                                    <p className="text-sm text-muted-foreground">在庫管理なし</p>
-                                ) : item.stock === 0 ? (
-                                    <p className="text-sm font-medium text-destructive">在庫なし</p>
-                                ) : (
-                                    <p className="text-sm text-muted-foreground">在庫 {item.stock}</p>
-                                )}
-                            </div>
-                            <Link
-                                href={`/items/${item.id}/edit`}
-                                aria-label={`${item.name}を編集`}
-                                className={buttonVariants({ variant: 'ghost' })}
-                            >
-                                編集
-                            </Link>
-                        </li>
-                    ))}
-                </ul>
-            )}
+            <div
+                role="region"
+                aria-label="アイテム一覧"
+                tabIndex={0}
+                className="overflow-x-auto rounded-xl border bg-card focus-visible:outline-2 focus-visible:outline-ring"
+            >
+                <table className="w-full min-w-2xl table-fixed text-sm">
+                    <thead className="border-b bg-muted/60 text-left text-muted-foreground">
+                        <tr>
+                            <th scope="col" className="w-20 px-4 py-3 font-medium">
+                                画像
+                            </th>
+                            <th scope="col" className="w-1/4 px-4 py-3 font-medium">
+                                アイテム名
+                            </th>
+                            <th scope="col" className="w-1/5 px-4 py-3 font-medium">
+                                カテゴリ
+                            </th>
+                            <th scope="col" className="px-4 py-3 font-medium">
+                                説明
+                            </th>
+                            <th scope="col" className="w-24 px-4 py-3 text-right font-medium">
+                                在庫
+                            </th>
+                            <th scope="col" className="w-20 px-4 py-3 text-right font-medium">
+                                操作
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                        {visible.length === 0 && (
+                            <tr>
+                                <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                                    {items.length === 0
+                                        ? 'アイテムはまだありません。'
+                                        : '該当するアイテムはありません。'}
+                                </td>
+                            </tr>
+                        )}
+                        {visible.map((item) => (
+                            <ItemRow key={item.id} item={item} />
+                        ))}
+                    </tbody>
+                </table>
+            </div>
         </Workspace>
+    );
+}
+
+function ItemRow({ item }: { item: Item }) {
+    return (
+        <tr className="hover:bg-muted/30 focus-within:bg-muted/30">
+            <td className="px-4 py-3">
+                {item.image_url ? (
+                    <Link href={`/items/${item.id}`} aria-hidden tabIndex={-1} className="block">
+                        <img
+                            src={item.image_url}
+                            alt=""
+                            loading="lazy"
+                            className="size-11 rounded-lg border object-cover"
+                        />
+                    </Link>
+                ) : (
+                    <div className="flex size-11 items-center justify-center rounded-lg border bg-muted text-muted-foreground">
+                        <ImageOff className="size-4" aria-hidden />
+                        <span className="sr-only">画像なし</span>
+                    </div>
+                )}
+            </td>
+            <th scope="row" className="px-4 py-3 text-left font-medium wrap-anywhere">
+                <Link href={`/items/${item.id}`} className="underline-offset-4 hover:underline">
+                    {item.name}
+                </Link>
+            </th>
+            <td className="px-4 py-3 wrap-anywhere">
+                {item.category ? (
+                    <span className="inline-block rounded-lg bg-secondary px-2 py-0.5 text-xs">{item.category}</span>
+                ) : (
+                    <span className="text-muted-foreground">—</span>
+                )}
+            </td>
+            <td className="px-4 py-3 text-muted-foreground">
+                <p className="line-clamp-2 wrap-anywhere">{item.description || '—'}</p>
+            </td>
+            <td className="px-4 py-3 text-right tabular-nums">
+                {item.stock === null ? (
+                    <span className="text-xs text-muted-foreground">管理なし</span>
+                ) : item.stock === 0 ? (
+                    <span className="font-medium text-destructive">0</span>
+                ) : (
+                    item.stock
+                )}
+            </td>
+            <td className="px-4 py-3 text-right">
+                <Link
+                    href={`/items/${item.id}/edit`}
+                    aria-label={`${item.name}を編集`}
+                    className={buttonVariants({ variant: 'ghost' })}
+                >
+                    編集
+                </Link>
+            </td>
+        </tr>
     );
 }

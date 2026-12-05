@@ -2,6 +2,7 @@ import { Form, Link } from '@inertiajs/react';
 import { Check, RotateCcw } from 'lucide-react';
 
 import { FormField } from '@/components/form-field';
+import { RegistrationDialog } from '@/components/registration-dialog';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Workspace } from '@/layouts/Workspace';
 
@@ -31,69 +32,56 @@ export default function Index({
     const completed = tasks.filter((task) => task.completed);
 
     return (
-        <Workspace title="タスク">
-            <Form
-                action="/tasks"
-                method="post"
-                resetOnSuccess
-                className="grid gap-3 rounded-xl border bg-card p-4 sm:p-5"
-            >
-                {({ errors, processing }) => (
-                    <>
-                        <FormField name="title" label="タスク名" maxLength={255} error={errors.title} />
-                        <Button type="submit" size="lg" disabled={processing} className="justify-self-start">
-                            タスクを登録
-                        </Button>
-                    </>
-                )}
-            </Form>
-            {tasks.length === 0 ? (
-                <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-                    タスクはまだありません。
+        <Workspace
+            title="タスク"
+            wide
+            action={
+                <RegistrationDialog action="/tasks" title="タスクを登録">
+                    {(errors) => <FormField name="title" label="タスク名" maxLength={255} error={errors.title} />}
+                </RegistrationDialog>
+            }
+        >
+            {actionable.length > 0 && (
+                <p className="text-sm text-muted-foreground">
+                    完了にすると、必要なアイテムの在庫が必要数ぶん減ります。
                 </p>
-            ) : (
-                <>
-                    <TaskSection
-                        title="今できること"
-                        emptyText="今すぐ着手できるタスクはありません。"
-                        tasks={actionable}
-                    />
-                    {waiting.length > 0 && <TaskSection title="待ち" tasks={waiting} />}
-                    {completed.length > 0 && <TaskSection title="完了" tasks={completed} />}
-                </>
             )}
+            <div
+                role="region"
+                aria-label="タスクのカンバン"
+                tabIndex={0}
+                className="overflow-x-auto rounded-xl pb-3 focus-visible:outline-2 focus-visible:outline-ring"
+            >
+                <div className="grid grid-cols-[repeat(3,minmax(15rem,1fr))] gap-4">
+                    <TaskColumn title="今できること" indicator="bg-sky-500" tasks={actionable} />
+                    <TaskColumn title="待ち" indicator="bg-amber-500" tasks={waiting} />
+                    <TaskColumn title="完了" indicator="bg-emerald-500" tasks={completed} />
+                </div>
+            </div>
         </Workspace>
     );
 }
 
-function TaskSection({
-    title,
-    emptyText,
-    tasks,
-}: {
-    title: string;
-    emptyText?: string;
-    tasks: (Task | WaitingTask)[];
-}) {
+function TaskColumn({ title, indicator, tasks }: { title: string; indicator: string; tasks: (Task | WaitingTask)[] }) {
     return (
-        <section className="grid gap-2">
-            <h2 className="text-sm font-semibold">
-                {title}
-                <span className="ml-2 font-normal text-muted-foreground">{tasks.length}</span>
-            </h2>
-            {title === '今できること' && (
-                <p className="text-xs text-muted-foreground">
-                    完了にすると、必要なアイテムの在庫が必要数ぶん減ります。
-                </p>
-            )}
+        <section className="min-h-56 min-w-0 rounded-xl border bg-muted/60 p-3">
+            <header className="mb-3 flex items-center justify-between gap-2 px-1">
+                <h2 className="flex items-center gap-2 text-sm font-semibold">
+                    <span aria-hidden className={`size-2 rounded-full ${indicator}`} />
+                    {title}
+                </h2>
+                <span className="rounded-full bg-card px-2 py-0.5 text-xs text-muted-foreground tabular-nums">
+                    {tasks.length}件
+                </span>
+            </header>
             {tasks.length === 0 ? (
                 <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
-                    {emptyText}
+                    タスクはありません。
                 </p>
             ) : (
-                <ul aria-label={title} className="divide-y rounded-xl border bg-card">
+                <ul aria-label={title} className="grid gap-2">
                     {tasks.map((task) => (
-                        <TaskRow key={task.id} task={task} />
+                        <TaskCard key={task.id} task={task} />
                     ))}
                 </ul>
             )}
@@ -101,15 +89,15 @@ function TaskSection({
     );
 }
 
-function TaskRow({ task }: { task: Task | WaitingTask }) {
+function TaskCard({ task }: { task: Task | WaitingTask }) {
     const waiting = 'waiting_on' in task ? task : null;
 
     return (
-        <li className="flex flex-wrap items-center justify-between gap-3 p-4 sm:flex-nowrap sm:px-5">
+        <li className="grid min-w-0 gap-3 rounded-lg border bg-card p-3 shadow-xs">
             <div className="grid min-w-0 gap-1">
-                <p className="font-medium break-words">{task.title}</p>
-                {waiting ? (
-                    <div className="grid gap-0.5 text-xs text-muted-foreground">
+                <h3 className="text-sm font-medium wrap-anywhere">{task.title}</h3>
+                {waiting && (
+                    <div className="grid gap-0.5 text-xs wrap-anywhere text-muted-foreground">
                         {waiting.waiting_on.length > 0 && (
                             <p>
                                 先行タスクが未完了:{' '}
@@ -125,11 +113,9 @@ function TaskRow({ task }: { task: Task | WaitingTask }) {
                             </p>
                         ))}
                     </div>
-                ) : (
-                    <p className="text-xs text-muted-foreground">{task.completed ? '完了' : '未完了'}</p>
                 )}
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
                 <Link
                     href={`/tasks/${task.id}/edit`}
                     aria-label={`${task.title}を編集`}
