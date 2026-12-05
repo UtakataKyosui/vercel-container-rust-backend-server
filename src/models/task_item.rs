@@ -8,6 +8,8 @@ pub struct TaskItem {
     pub item_id: u64,
     #[default]
     pub prepared: bool,
+    #[default]
+    pub quantity: i32,
     #[serde(skip)]
     pub created_at: Timestamp,
     #[serde(skip)]

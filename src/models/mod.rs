@@ -5,7 +5,7 @@ mod task_item;
 mod task_prerequisite;
 mod user;
 
-pub use item::Item;
+pub use item::{Item, ItemResource};
 pub use social_account::SocialAccount;
 pub use task::{Readiness, RequiredItem, Task, TaskSummary, WaitingTask};
 pub use task_item::TaskItem;

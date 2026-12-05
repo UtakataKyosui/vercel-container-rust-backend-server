@@ -6,11 +6,11 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Workspace } from '@/layouts/Workspace';
 
 type TaskSummary = { id: number; title: string; completed: boolean };
-type ItemSummary = { id: number; name: string };
-type RequiredItem = ItemSummary & { prepared: boolean };
+type ItemSummary = { id: number; name: string; stock: number | null };
+type RequiredItem = ItemSummary & { prepared: boolean; quantity: number };
 
 type Props = {
-    task: { id: number; title: string };
+    task: { id: number; title: string; completed: boolean };
     prerequisites: TaskSummary[];
     available_prerequisites: TaskSummary[];
     required_items: RequiredItem[];
@@ -111,8 +111,14 @@ export default function Edit({ task, prerequisites, available_prerequisites, req
                                 <div className="grid min-w-0 gap-1">
                                     <p className="font-medium break-words">{item.name}</p>
                                     <p className="text-xs text-muted-foreground">
-                                        {item.prepared ? '準備済み' : '未準備'}
+                                        {item.prepared ? '準備済み' : '未準備'}・必要数 {item.quantity}・
+                                        {item.stock === null ? '在庫管理なし' : '在庫 ' + item.stock}
                                     </p>
+                                    {item.stock !== null && item.stock < item.quantity && (
+                                        <p role="alert" className="text-xs font-medium text-destructive">
+                                            在庫不足（あと {item.quantity - item.stock} 個必要）
+                                        </p>
+                                    )}
                                 </div>
                                 <div className="flex shrink-0 items-center gap-2">
                                     <Form
@@ -132,16 +138,18 @@ export default function Edit({ task, prerequisites, available_prerequisites, req
                                             </Button>
                                         )}
                                     </Form>
-                                    <RemoveButton
-                                        action={`/tasks/${task.id}/items/${item.id}`}
-                                        label={`${item.name}を必要なアイテムから外す`}
-                                    />
+                                    {!task.completed && (
+                                        <RemoveButton
+                                            action={`/tasks/${task.id}/items/${item.id}`}
+                                            label={`${item.name}を必要なアイテムから外す`}
+                                        />
+                                    )}
                                 </div>
                             </li>
                         ))}
                     </ul>
                 )}
-                {available_items.length > 0 && (
+                {!task.completed && available_items.length > 0 && (
                     <Form
                         action={`/tasks/${task.id}/items`}
                         method="post"
@@ -155,8 +163,33 @@ export default function Edit({ task, prerequisites, available_prerequisites, req
                                     name="item_id"
                                     label="アイテムを追加"
                                     error={errors.item_id}
-                                    options={available_items.map(({ id, name }) => ({ id, label: name }))}
+                                    options={available_items.map(({ id, name, stock }) => ({
+                                        id,
+                                        label: stock === null ? name : name + '（在庫 ' + stock + '）',
+                                    }))}
                                 />
+                                <div className="grid gap-1.5">
+                                    <label className="text-sm font-medium" htmlFor="quantity">
+                                        必要数
+                                    </label>
+                                    <input
+                                        id="quantity"
+                                        name="quantity"
+                                        type="number"
+                                        min={1}
+                                        step={1}
+                                        defaultValue={1}
+                                        required
+                                        aria-invalid={Boolean(errors.quantity)}
+                                        aria-describedby={errors.quantity ? 'quantity-error' : undefined}
+                                        className="h-10 w-full rounded-lg border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 aria-invalid:border-destructive"
+                                    />
+                                    {errors.quantity && (
+                                        <p id="quantity-error" role="alert" className="text-sm text-destructive">
+                                            {errors.quantity}
+                                        </p>
+                                    )}
+                                </div>
                                 <Button type="submit" disabled={processing} className="justify-self-start">
                                     追加
                                 </Button>

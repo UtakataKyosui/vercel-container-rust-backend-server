@@ -26,6 +26,25 @@ pub struct RequiredItem {
     pub id: u64,
     pub name: String,
     pub prepared: bool,
+    pub quantity: i32,
+    /// None when the item is not tracked.
+    pub stock: Option<i32>,
+}
+
+impl RequiredItem {
+    fn new(item: &Item, link: &TaskItem) -> Self {
+        Self {
+            id: item.id,
+            name: item.name.clone(),
+            prepared: link.prepared,
+            quantity: link.quantity,
+            stock: item.stock,
+        }
+    }
+
+    pub fn is_short(&self) -> bool {
+        self.stock.is_some_and(|stock| stock < self.quantity)
+    }
 }
 
 /// A task's title, kept small so it can name what another task is waiting on.
@@ -42,6 +61,7 @@ pub struct WaitingTask {
     pub title: String,
     pub waiting_on: Vec<TaskSummary>,
     pub missing_items: Vec<RequiredItem>,
+    pub short_items: Vec<RequiredItem>,
 }
 
 /// The user's unfinished tasks split into those ready to start and those waiting.
@@ -73,27 +93,31 @@ impl Task {
                 .push(edge.prerequisite_id);
         }
 
-        let unprepared = TaskItem::query()
-            .filter(TaskItem::task_id.is_in(&ids) & TaskItem::prepared.eq(false))
+        let open_ids: Vec<u64> = tasks
+            .iter()
+            .filter(|task| !task.completed)
+            .map(|task| task.id)
+            .collect();
+        let links = TaskItem::query()
+            .filter(TaskItem::task_id.is_in(&open_ids))
             .order_by(TaskItem::id.asc())
             .get()
             .await?;
-        let item_ids: Vec<u64> = unprepared.iter().map(|link| link.item_id).collect();
-        let item_names: HashMap<u64, String> = Item::query()
+        let item_ids: Vec<u64> = links.iter().map(|link| link.item_id).collect();
+        let items: HashMap<u64, Item> = Item::query()
             .filter(Item::user_id.eq(user_id) & Item::id.is_in(&item_ids))
             .get()
             .await?
             .into_iter()
-            .map(|item| (item.id, item.name))
+            .map(|item| (item.id, item))
             .collect();
-        let mut missing_of: HashMap<u64, Vec<RequiredItem>> = HashMap::new();
-        for link in unprepared {
-            if let Some(name) = item_names.get(&link.item_id) {
-                missing_of.entry(link.task_id).or_default().push(RequiredItem {
-                    id: link.item_id,
-                    name: name.clone(),
-                    prepared: false,
-                });
+        let mut required_of: HashMap<u64, Vec<RequiredItem>> = HashMap::new();
+        for link in links {
+            if let Some(item) = items.get(&link.item_id) {
+                required_of
+                    .entry(link.task_id)
+                    .or_default()
+                    .push(RequiredItem::new(item, &link));
             }
         }
 
@@ -118,9 +142,11 @@ impl Task {
                 })
                 .collect();
             waiting_on.sort_by_key(|prerequisite| prerequisite.id);
-            let missing_items = missing_of.remove(&task.id).unwrap_or_default();
+            let required = required_of.remove(&task.id).unwrap_or_default();
+            let missing_items: Vec<_> = required.iter().filter(|item| !item.prepared).cloned().collect();
+            let short_items: Vec<_> = required.into_iter().filter(RequiredItem::is_short).collect();
 
-            if waiting_on.is_empty() && missing_items.is_empty() {
+            if waiting_on.is_empty() && missing_items.is_empty() && short_items.is_empty() {
                 actionable.push(task.clone());
             } else {
                 waiting.push(WaitingTask {
@@ -128,6 +154,7 @@ impl Task {
                     title: task.title.clone(),
                     waiting_on,
                     missing_items,
+                    short_items,
                 });
             }
         }
@@ -165,15 +192,11 @@ impl Task {
             .order_by(Item::id.asc())
             .get()
             .await?;
-        let prepared: HashMap<u64, bool> = links.iter().map(|link| (link.item_id, link.prepared)).collect();
+        let links: HashMap<u64, &TaskItem> = links.iter().map(|link| (link.item_id, link)).collect();
 
         Ok(items
-            .into_iter()
-            .map(|item| RequiredItem {
-                prepared: prepared[&item.id],
-                id: item.id,
-                name: item.name,
-            })
+            .iter()
+            .map(|item| RequiredItem::new(item, links[&item.id]))
             .collect())
     }
 

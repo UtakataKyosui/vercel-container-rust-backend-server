@@ -14,6 +14,7 @@ async fn require_item(task: &Task, user: &User, name: &str, prepared: bool) -> l
     let item = create!(Item {
         user_id: user.id,
         name: name.to_string(),
+        stock: 1,
     })
     .await?;
     create!(TaskItem {
