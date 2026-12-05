@@ -1,0 +1,64 @@
+name: Cancel superseded Vercel deployments
+
+on:
+    push:
+
+permissions:
+    contents: read
+    id-token: write
+
+concurrency:
+    group: cancel-superseded-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    cancel:
+        name: Cancel older queued or building deployments
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        env:
+            VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+            VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+            VERCEL_CLI: vercel@68.6.0
+        steps:
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: '26.14.0'
+                  package-manager-cache: false
+
+            - name: Authenticate Vercel CLI
+              uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
+              with:
+                  team: ${{ vars.VERCEL_TEAM_ID }}
+
+            - name: Cancel deployments of earlier commits on this branch
+              env:
+                  BRANCH: ${{ github.ref_name }}
+              run: |
+                  list_active() {
+                    npx --yes "$VERCEL_CLI" api \
+                      "/v6/deployments?projectId=$VERCEL_PROJECT_ID&teamId=$VERCEL_TEAM_ID&state=QUEUED,BUILDING&limit=100" --raw
+                  }
+
+                  # Vercel starts building on push, but this job may start first.
+                  current_created=
+                  for _ in $(seq 1 12); do
+                    current_created=$(list_active | jq -r --arg sha "$GITHUB_SHA" \
+                      '[.deployments[] | select(.gitSource.sha == $sha) | .created] | min // empty')
+                    [[ -n "$current_created" ]] && break
+                    sleep 5
+                  done
+
+                  if [[ -z "$current_created" ]]; then
+                    echo "No active deployment for $GITHUB_SHA; nothing to supersede."
+                    exit 0
+                  fi
+
+                  list_active | jq -r --arg branch "$BRANCH" --arg sha "$GITHUB_SHA" --argjson created "$current_created" \
+                    '.deployments[]
+                     | select(.gitSource.ref == $branch and .gitSource.sha != $sha and .created < $created)
+                     | .uid' |
+                    while read -r id; do
+                      echo "Cancelling $id"
+                      npx --yes "$VERCEL_CLI" api -X PATCH "/v12/deployments/$id/cancel?teamId=$VERCEL_TEAM_ID" --silent
+                    done
