@@ -1,7 +1,6 @@
-use app::models::{Item, User};
+use app::models::{Item, ItemImage, User};
 use laravel::http::client::Attachment;
 use laravel::model::update;
-use laravel::storage;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
@@ -160,8 +159,7 @@ async fn item_stock_must_be_a_non_negative_number(app: Application) -> laravel::
 }
 
 #[laravel::test]
-async fn item_images_are_uploaded_replaced_and_removed(app: Application) -> laravel::Result<()> {
-    let disk = storage::fake("public")?;
+async fn item_images_are_stored_in_the_database_replaced_and_removed(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
 
     app.post("/items")
@@ -180,15 +178,20 @@ async fn item_images_are_uploaded_replaced_and_removed(app: Application) -> lara
     let list = app.get("/items").acting_as(&owner).await;
     let page = list.assert_inertia();
     let id = page.prop("items.0.id").and_then(|id| id.as_u64()).expect("item ID");
-    let item = Item::find_for_user(owner.id, id).await?;
-    let first = item.image_path.clone().expect("stored image path");
-    assert!(first.starts_with("items/"));
-    disk.assert_exists(&first).await;
-    assert!(
-        page.prop("items.0.image_url")
-            .and_then(|url| url.as_str().map(|url| url.ends_with(&first)))
-            .unwrap_or(false)
-    );
+    let first_url = page
+        .prop("items.0.image_url")
+        .and_then(|url| url.as_str().map(str::to_owned))
+        .expect("image URL");
+    assert!(first_url.starts_with(&format!("/items/{id}/image?v=")));
+    assert_eq!(stored_images(id).await?, 1);
+
+    app.get(&first_url)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_header("content-type", "image/jpeg")
+        .assert_header_contains("cache-control", "private")
+        .assert_header_present("etag");
 
     let url = format!("/items/{id}");
     app.put(&url)
@@ -197,13 +200,14 @@ async fn item_images_are_uploaded_replaced_and_removed(app: Application) -> lara
         .form([("name", "封筒")])
         .await
         .assert_redirect_to("/items");
-    let second = Item::find_for_user(owner.id, id)
-        .await?
-        .image_path
-        .expect("replaced path");
-    assert_ne!(first, second);
-    disk.assert_missing(&first).await;
-    disk.assert_exists(&second).await;
+    let list = app.get("/items").acting_as(&owner).await;
+    let second_url = list
+        .assert_inertia()
+        .prop("items.0.image_url")
+        .and_then(|url| url.as_str().map(str::to_owned))
+        .expect("replaced image URL");
+    assert_ne!(first_url, second_url);
+    assert_eq!(stored_images(id).await?, 1);
 
     app.put(&url)
         .acting_as(&owner)
@@ -211,18 +215,45 @@ async fn item_images_are_uploaded_replaced_and_removed(app: Application) -> lara
         .await
         .assert_redirect_to("/items");
     let kept = Item::find_for_user(owner.id, id).await?;
-    assert_eq!(kept.image_path.as_deref(), Some(second.as_str()));
     assert_eq!(kept.stock, Some(3));
+    assert_eq!(stored_images(id).await?, 1);
+    let list = app.get("/items").acting_as(&owner).await;
+    list.assert_inertia().equals("items.0.image_url", second_url.as_str());
 
     app.put(&url)
         .acting_as(&owner)
         .form([("name", "封筒"), ("remove_image", "true")])
         .await
         .assert_redirect_to("/items");
-    assert!(Item::find_for_user(owner.id, id).await?.image_path.is_none());
-    disk.assert_missing(&second).await;
+    assert!(Item::find_for_user(owner.id, id).await?.image_version.is_none());
+    assert_eq!(stored_images(id).await?, 0);
+    app.get(&second_url).acting_as(&owner).await.assert_not_found();
 
     Ok(())
+}
+
+#[laravel::test]
+async fn item_images_are_only_served_to_their_owner(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let other = User::factory().create().await?;
+    app.post("/items")
+        .acting_as(&owner)
+        .attach("image", Attachment::fake_image("big.png", 10, 10))
+        .form([("name", "封筒")])
+        .await
+        .assert_redirect_to("/items");
+    let id = Item::query().first_or_fail().await?.id;
+    let image = format!("/items/{id}/image");
+
+    app.get(&image).await.assert_redirect_to("/login");
+    app.get(&image).acting_as(&other).await.assert_not_found();
+    app.get(&image).acting_as(&owner).await.assert_ok();
+
+    Ok(())
+}
+
+async fn stored_images(item_id: u64) -> laravel::Result<u64> {
+    ItemImage::query().filter(ItemImage::item_id.eq(item_id)).count().await
 }
 
 #[laravel::test]

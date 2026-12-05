@@ -1,9 +1,9 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::http::middleware::{PreventRequestForgery, Throttle};
+use laravel::http::middleware::{CacheHeaders, PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    google_sessions, items, registration, sessions, task_completion, task_item_preparation, task_items,
+    google_sessions, item_images, items, registration, sessions, task_completion, task_item_preparation, task_items,
     task_prerequisites, tasks, welcome,
 };
 
@@ -49,6 +49,9 @@ pub fn routes(route: &mut Router) {
         route.post("/items", items::store);
         route.get("/items/{item}/edit", items::edit);
         route.put("/items/{item}", items::update);
+        route
+            .get("/items/{item}/image", item_images::show)
+            .middleware(CacheHeaders::new().private().max_age(365.days()).immutable().etag());
     });
 
     route

@@ -1,11 +1,8 @@
 use std::collections::BTreeSet;
 
 use laravel::model::model;
-use laravel::storage;
 use laravel::time::Timestamp;
 use serde::Serialize;
-
-use crate::config::services::ItemImages;
 
 #[model]
 pub struct Item {
@@ -15,8 +12,9 @@ pub struct Item {
     pub name: String,
     pub description: Option<String>,
     pub category: Option<String>,
+    /// Changes with every upload so a replaced image gets a new URL; NULL means no image.
     #[serde(skip)]
-    pub image_path: Option<String>,
+    pub image_version: Option<i64>,
     /// NULL means the item is not tracked, so it never limits a task.
     pub stock: Option<i32>,
     #[serde(skip)]
@@ -54,32 +52,22 @@ impl Item {
             .collect())
     }
 
-    pub fn image_disk_name() -> String {
-        laravel::config().section::<ItemImages>().disk.clone()
-    }
+    pub fn resource(self) -> ItemResource {
+        let image_url = self
+            .image_version
+            .map(|version| format!("/items/{}/image?v={version}", self.id));
 
-    pub async fn resource(self) -> laravel::Result<ItemResource> {
-        let image_url = match &self.image_path {
-            Some(path) => Some(storage::disk(&Self::image_disk_name())?.url(path).await?),
-            None => None,
-        };
-
-        Ok(ItemResource {
+        ItemResource {
             id: self.id,
             name: self.name,
             description: self.description,
             category: self.category,
             image_url,
             stock: self.stock,
-        })
+        }
     }
 
-    pub async fn resources(items: Vec<Self>) -> laravel::Result<Vec<ItemResource>> {
-        let mut resources = Vec::with_capacity(items.len());
-        for item in items {
-            resources.push(item.resource().await?);
-        }
-
-        Ok(resources)
+    pub fn resources(items: Vec<Self>) -> Vec<ItemResource> {
+        items.into_iter().map(Self::resource).collect()
     }
 }
