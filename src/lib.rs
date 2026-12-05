@@ -2,6 +2,7 @@ mod app;
 pub mod config;
 mod console;
 pub mod events;
+pub mod google_calendar;
 pub mod http;
 pub mod images;
 pub mod listeners;
