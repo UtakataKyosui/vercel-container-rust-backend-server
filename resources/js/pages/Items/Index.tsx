@@ -67,23 +67,28 @@ export default function Index({ items, categories }: Props) {
                 <ul aria-label="登録したアイテム" className="divide-y rounded-xl border bg-card">
                     {visible.map((item) => (
                         <li key={item.id} className="flex items-center gap-3 p-4 sm:px-5">
-                            {item.image_url ? (
-                                <img
-                                    src={item.image_url}
-                                    alt=""
-                                    className="size-14 shrink-0 rounded-lg border object-cover"
-                                />
-                            ) : (
-                                <div
-                                    aria-hidden
-                                    className="flex size-14 shrink-0 items-center justify-center rounded-lg border bg-muted text-xs text-muted-foreground"
-                                >
-                                    No image
-                                </div>
-                            )}
+                            <Link href={`/items/${item.id}`} aria-hidden tabIndex={-1} className="shrink-0">
+                                {item.image_url ? (
+                                    <img
+                                        src={item.image_url}
+                                        alt=""
+                                        loading="lazy"
+                                        className="size-14 rounded-lg border object-cover"
+                                    />
+                                ) : (
+                                    <div className="flex size-14 items-center justify-center rounded-lg border bg-muted text-xs text-muted-foreground">
+                                        No image
+                                    </div>
+                                )}
+                            </Link>
                             <div className="grid min-w-0 flex-1 gap-1">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <p className="min-w-0 font-medium break-words">{item.name}</p>
+                                    <Link
+                                        href={`/items/${item.id}`}
+                                        className="min-w-0 font-medium break-words hover:underline"
+                                    >
+                                        {item.name}
+                                    </Link>
                                     {item.category && (
                                         <span className="rounded-full bg-secondary px-2 py-0.5 text-xs">
                                             {item.category}

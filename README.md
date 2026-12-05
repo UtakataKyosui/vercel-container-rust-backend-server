@@ -38,7 +38,7 @@ docker run --rm -e DATABASE_URL -e APP_KEY laravel-vercel /usr/local/bin/laravel
 
 ### Item images
 
-Item images are stored on the disk named by `ITEM_IMAGE_DISK`, which defaults to `public` (`storage/app/public`, served at `/storage`). Vercel container disks are ephemeral, so images stored there disappear on each deploy. For persistent images in production, point the app at S3-compatible storage: enable the `s3` Cargo feature on `laravel-rust`, set `ITEM_IMAGE_DISK=s3` and `FILESYSTEM_DISK=s3`, and provide `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, and `AWS_BUCKET`. Set `AWS_ENDPOINT` and `AWS_USE_PATH_STYLE_ENDPOINT` for S3-compatible services such as R2 or MinIO, and `AWS_URL` for a public or CDN base URL. The bucket must allow public reads for the image URLs to load.
+Item images are stored in the `item_images` table, so they survive container redeploys without object storage. Uploads are resized to at most 1024px on the longest side and re-encoded as JPEG (transparent areas become white). The list shows them as thumbnails and the detail page at full size, both from `GET /items/{item}/image`, which only serves the owner's items.
 
 ### Preview from a GitHub Actions build
 

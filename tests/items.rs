@@ -307,3 +307,34 @@ async fn saving_a_stale_edit_form_keeps_stock_that_changed_meanwhile(app: Applic
 
     Ok(())
 }
+
+#[laravel::test]
+async fn item_detail_shows_the_item_to_its_owner_only(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let other = User::factory().create().await?;
+    app.post("/items")
+        .acting_as(&owner)
+        .attach("image", Attachment::fake_image("big.png", 10, 10))
+        .form([("name", "封筒"), ("description", "長形3号"), ("stock", "5")])
+        .await
+        .assert_redirect_to("/items");
+    let id = Item::query().first_or_fail().await?.id;
+    let detail = format!("/items/{id}");
+
+    app.get(&detail).await.assert_redirect_to("/login");
+    app.get(&detail).acting_as(&other).await.assert_not_found();
+
+    let response = app.get(&detail).acting_as(&owner).await;
+    let page = response.assert_inertia();
+    page.component("Items/Show");
+    page.equals("item.name", "封筒");
+    page.equals("item.description", "長形3号");
+    page.equals("item.stock", 5);
+    assert!(
+        page.prop("item.image_url")
+            .and_then(|url| url.as_str().map(|url| url.starts_with(&format!("/items/{id}/image"))))
+            .unwrap_or(false)
+    );
+
+    Ok(())
+}
