@@ -1,40 +1,106 @@
 import { Form, Link } from '@inertiajs/react';
+import { useState } from 'react';
 
-import { FormField } from '@/components/form-field';
+import { ItemFields } from '@/components/item-fields';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Workspace } from '@/layouts/Workspace';
 
-type Props = {
-    items: { id: number; name: string }[];
+type Item = {
+    id: number;
+    name: string;
+    description: string | null;
+    category: string | null;
+    image_url: string | null;
+    stock: number;
 };
 
-export default function Index({ items }: Props) {
+type Props = {
+    items: Item[];
+    categories: string[];
+};
+
+const ALL = '';
+
+export default function Index({ items, categories }: Props) {
+    const [filter, setFilter] = useState(ALL);
+    const visible = filter === ALL ? items : items.filter((item) => item.category === filter);
+
     return (
         <Workspace title="アイテム">
             <Form
                 action="/items"
                 method="post"
                 resetOnSuccess
-                className="grid gap-3 rounded-xl border bg-card p-4 sm:p-5"
+                className="grid gap-4 rounded-xl border bg-card p-4 sm:p-5"
             >
                 {({ errors, processing }) => (
                     <>
-                        <FormField name="name" label="アイテム名" maxLength={255} error={errors.name} />
+                        <ItemFields errors={errors} categories={categories} />
                         <Button type="submit" size="lg" disabled={processing} className="justify-self-start">
                             アイテムを登録
                         </Button>
                     </>
                 )}
             </Form>
-            {items.length === 0 ? (
+            {categories.length > 0 && (
+                <div role="group" aria-label="カテゴリで絞り込み" className="flex flex-wrap gap-2">
+                    {[ALL, ...categories].map((category) => (
+                        <button
+                            key={category}
+                            type="button"
+                            aria-pressed={filter === category}
+                            onClick={() => setFilter(category)}
+                            className={`h-9 rounded-full border px-3 text-sm ${
+                                filter === category ? 'border-primary bg-primary text-primary-foreground' : 'bg-card'
+                            }`}
+                        >
+                            {category === ALL ? 'すべて' : category}
+                        </button>
+                    ))}
+                </div>
+            )}
+            {visible.length === 0 ? (
                 <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-                    アイテムはまだありません。
+                    {items.length === 0 ? 'アイテムはまだありません。' : '該当するアイテムはありません。'}
                 </p>
             ) : (
                 <ul aria-label="登録したアイテム" className="divide-y rounded-xl border bg-card">
-                    {items.map((item) => (
-                        <li key={item.id} className="flex items-center justify-between gap-3 p-4 sm:px-5">
-                            <p className="min-w-0 font-medium break-words">{item.name}</p>
+                    {visible.map((item) => (
+                        <li key={item.id} className="flex items-center gap-3 p-4 sm:px-5">
+                            {item.image_url ? (
+                                <img
+                                    src={item.image_url}
+                                    alt=""
+                                    className="size-14 shrink-0 rounded-lg border object-cover"
+                                />
+                            ) : (
+                                <div
+                                    aria-hidden
+                                    className="flex size-14 shrink-0 items-center justify-center rounded-lg border bg-muted text-xs text-muted-foreground"
+                                >
+                                    No image
+                                </div>
+                            )}
+                            <div className="grid min-w-0 flex-1 gap-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <p className="min-w-0 font-medium break-words">{item.name}</p>
+                                    {item.category && (
+                                        <span className="rounded-full bg-secondary px-2 py-0.5 text-xs">
+                                            {item.category}
+                                        </span>
+                                    )}
+                                </div>
+                                {item.description && (
+                                    <p className="line-clamp-2 text-sm break-words text-muted-foreground">
+                                        {item.description}
+                                    </p>
+                                )}
+                                {item.stock === 0 ? (
+                                    <p className="text-sm font-medium text-destructive">在庫なし</p>
+                                ) : (
+                                    <p className="text-sm text-muted-foreground">在庫 {item.stock}</p>
+                                )}
+                            </div>
                             <Link
                                 href={`/items/${item.id}/edit`}
                                 aria-label={`${item.name}を編集`}

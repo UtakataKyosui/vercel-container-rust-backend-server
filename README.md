@@ -36,6 +36,10 @@ docker run --rm laravel-vercel /usr/local/bin/laravel-app key:generate --show
 docker run --rm -e DATABASE_URL -e APP_KEY laravel-vercel /usr/local/bin/laravel-app migrate --force
 ```
 
+### Item images
+
+Item images are stored on the disk named by `ITEM_IMAGE_DISK`, which defaults to `public` (`storage/app/public`, served at `/storage`). Vercel container disks are ephemeral, so images stored there disappear on each deploy. For persistent images in production, point the app at S3-compatible storage: enable the `s3` Cargo feature on `laravel-rust`, set `ITEM_IMAGE_DISK=s3` and `FILESYSTEM_DISK=s3`, and provide `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, and `AWS_BUCKET`. Set `AWS_ENDPOINT` and `AWS_USE_PATH_STYLE_ENDPOINT` for S3-compatible services such as R2 or MinIO, and `AWS_URL` for a public or CDN base URL. The bucket must allow public reads for the image URLs to load.
+
 ### Preview from a GitHub Actions build
 
 The `Vercel container preview` workflow builds `Dockerfile.vercel` with Buildx and caches intermediate layers in GitHub Actions. Pull requests that change build inputs run the build and check `/up` and `/api/version` locally in the runner. A manual run on `main` pushes the image to Vercel Container Registry (VCR) and deploys a Preview using a minimal Dockerfile that references the image by digest. The run summary records the Preview URL and image digest, and the job checks `/up` on the deployed container.

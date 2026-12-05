@@ -1,26 +1,21 @@
 import { Form, Link } from '@inertiajs/react';
 
-import { FormField } from '@/components/form-field';
+import { ItemFields, type ItemValues } from '@/components/item-fields';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Workspace } from '@/layouts/Workspace';
 
 type Props = {
-    item: { id: number; name: string };
+    item: ItemValues & { id: number; name: string };
+    categories?: string[];
 };
 
-export default function Edit({ item }: Props) {
+export default function Edit({ item, categories }: Props) {
     return (
         <Workspace title="アイテムを編集">
             <Form action={`/items/${item.id}`} method="put" className="grid gap-4 rounded-xl border bg-card p-4 sm:p-5">
                 {({ errors, processing }) => (
                     <>
-                        <FormField
-                            name="name"
-                            label="アイテム名"
-                            maxLength={255}
-                            defaultValue={item.name}
-                            error={errors.name}
-                        />
+                        <ItemFields errors={errors} categories={categories} item={item} />
                         <div className="flex flex-wrap gap-2">
                             <Button type="submit" size="lg" disabled={processing}>
                                 保存
