@@ -73,7 +73,7 @@ export default function Index({ items, categories, driveAvailable, driveConnecte
                             type="button"
                             aria-pressed={filter === category}
                             onClick={() => setFilter(category)}
-                            className={`h-9 rounded-full border px-3 text-sm ${
+                            className={`min-h-9 max-w-full rounded-full border px-3 py-1 text-sm wrap-anywhere ${
                                 filter === category ? 'border-primary bg-primary text-primary-foreground' : 'bg-card'
                             }`}
                         >
@@ -82,52 +82,89 @@ export default function Index({ items, categories, driveAvailable, driveConnecte
                     ))}
                 </div>
             )}
-            <div
-                role="region"
-                aria-label="アイテム一覧"
-                tabIndex={0}
-                className="overflow-x-auto rounded-xl border bg-card focus-visible:outline-2 focus-visible:outline-ring"
-            >
-                <table className="w-full min-w-2xl table-fixed text-sm">
-                    <thead className="border-b bg-muted/60 text-left text-muted-foreground">
-                        <tr>
-                            <th scope="col" className="w-20 px-4 py-3 font-medium">
-                                画像
-                            </th>
-                            <th scope="col" className="w-1/4 px-4 py-3 font-medium">
-                                アイテム名
-                            </th>
-                            <th scope="col" className="w-1/5 px-4 py-3 font-medium">
-                                カテゴリ
-                            </th>
-                            <th scope="col" className="px-4 py-3 font-medium">
-                                説明
-                            </th>
-                            <th scope="col" className="w-24 px-4 py-3 text-right font-medium">
-                                在庫
-                            </th>
-                            <th scope="col" className="w-20 px-4 py-3 text-right font-medium">
-                                操作
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                        {visible.length === 0 && (
-                            <tr>
-                                <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
-                                    {items.length === 0
-                                        ? 'アイテムはまだありません。'
-                                        : '該当するアイテムはありません。'}
-                                </td>
-                            </tr>
-                        )}
+            {visible.length === 0 ? (
+                <p className="rounded-xl border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
+                    {items.length === 0 ? 'アイテムはまだありません。' : '該当するアイテムはありません。'}
+                </p>
+            ) : (
+                <>
+                    <ul aria-label="アイテム一覧" className="grid gap-3 md:hidden">
                         {visible.map((item) => (
-                            <ItemRow key={item.id} item={item} />
+                            <ItemCard key={item.id} item={item} />
                         ))}
-                    </tbody>
-                </table>
-            </div>
+                    </ul>
+                    <ItemTable items={visible} />
+                </>
+            )}
         </Workspace>
+    );
+}
+
+function ItemTable({ items }: { items: Item[] }) {
+    return (
+        <div className="hidden rounded-xl border bg-card md:block">
+            <table aria-label="アイテム一覧" className="w-full table-fixed text-sm">
+                <thead className="border-b bg-muted/60 text-left text-muted-foreground">
+                    <tr>
+                        <th scope="col" className="w-20 px-4 py-3 font-medium">
+                            画像
+                        </th>
+                        <th scope="col" className="w-1/4 px-4 py-3 font-medium">
+                            アイテム名
+                        </th>
+                        <th scope="col" className="w-1/5 px-4 py-3 font-medium">
+                            カテゴリ
+                        </th>
+                        <th scope="col" className="px-4 py-3 font-medium">
+                            説明
+                        </th>
+                        <th scope="col" className="w-24 px-4 py-3 text-right font-medium">
+                            在庫
+                        </th>
+                        <th scope="col" className="w-20 px-4 py-3 text-right font-medium">
+                            操作
+                        </th>
+                    </tr>
+                </thead>
+                <tbody className="divide-y">
+                    {items.map((item) => (
+                        <ItemRow key={item.id} item={item} />
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    );
+}
+
+function ItemCard({ item }: { item: Item }) {
+    return (
+        <li className="grid gap-3 rounded-xl border bg-card p-4 text-sm wrap-anywhere">
+            <div className="flex items-center gap-3">
+                <ItemThumbnail item={item} />
+                <Link href={`/items/${item.id}`} className="font-medium underline-offset-4 hover:underline">
+                    {item.name}
+                </Link>
+            </div>
+            <dl className="grid gap-2">
+                <div>
+                    <dt className="text-xs text-muted-foreground">カテゴリ</dt>
+                    <dd>{item.category || '—'}</dd>
+                </div>
+                <div>
+                    <dt className="text-xs text-muted-foreground">説明</dt>
+                    <dd className="line-clamp-2">{item.description || '—'}</dd>
+                </div>
+                <div>
+                    <dt className="text-xs text-muted-foreground">在庫</dt>
+                    <dd className="tabular-nums">
+                        <ItemStock stock={item.stock} />
+                    </dd>
+                </div>
+            </dl>
+            <div className="justify-self-end">
+                <ItemEditLink item={item} />
+            </div>
+        </li>
     );
 }
 
@@ -135,21 +172,7 @@ function ItemRow({ item }: { item: Item }) {
     return (
         <tr className="hover:bg-muted/30 focus-within:bg-muted/30">
             <td className="px-4 py-3">
-                {item.image_url ? (
-                    <Link href={`/items/${item.id}`} aria-hidden tabIndex={-1} className="block">
-                        <img
-                            src={item.image_url}
-                            alt=""
-                            loading="lazy"
-                            className="size-11 rounded-lg border object-cover"
-                        />
-                    </Link>
-                ) : (
-                    <div className="flex size-11 items-center justify-center rounded-lg border bg-muted text-muted-foreground">
-                        <ImageOff className="size-4" aria-hidden />
-                        <span className="sr-only">画像なし</span>
-                    </div>
-                )}
+                <ItemThumbnail item={item} />
             </td>
             <th scope="row" className="px-4 py-3 text-left font-medium wrap-anywhere">
                 <Link href={`/items/${item.id}`} className="underline-offset-4 hover:underline">
@@ -166,24 +189,43 @@ function ItemRow({ item }: { item: Item }) {
             <td className="px-4 py-3 text-muted-foreground">
                 <p className="line-clamp-2 wrap-anywhere">{item.description || '—'}</p>
             </td>
-            <td className="px-4 py-3 text-right tabular-nums">
-                {item.stock === null ? (
-                    <span className="text-xs text-muted-foreground">管理なし</span>
-                ) : item.stock === 0 ? (
-                    <span className="font-medium text-destructive">0</span>
-                ) : (
-                    item.stock
-                )}
+            <td className="px-3 py-3 text-right wrap-anywhere tabular-nums">
+                <ItemStock stock={item.stock} />
             </td>
-            <td className="px-4 py-3 text-right">
-                <Link
-                    href={`/items/${item.id}/edit`}
-                    aria-label={`${item.name}を編集`}
-                    className={buttonVariants({ variant: 'ghost' })}
-                >
-                    編集
-                </Link>
+            <td className="px-3 py-3 text-right">
+                <ItemEditLink item={item} />
             </td>
         </tr>
+    );
+}
+
+function ItemThumbnail({ item }: { item: Item }) {
+    return item.image_url ? (
+        <Link href={`/items/${item.id}`} aria-hidden tabIndex={-1} className="block shrink-0">
+            <img src={item.image_url} alt="" loading="lazy" className="size-11 rounded-lg border object-cover" />
+        </Link>
+    ) : (
+        <div className="flex size-11 shrink-0 items-center justify-center rounded-lg border bg-muted text-muted-foreground">
+            <ImageOff className="size-4" aria-hidden />
+            <span className="sr-only">画像なし</span>
+        </div>
+    );
+}
+
+function ItemStock({ stock }: { stock: Item['stock'] }) {
+    if (stock === null) return <span className="text-xs text-muted-foreground">管理なし</span>;
+    if (stock === 0) return <span className="font-medium text-destructive">0</span>;
+    return stock;
+}
+
+function ItemEditLink({ item }: { item: Item }) {
+    return (
+        <Link
+            href={`/items/${item.id}/edit`}
+            aria-label={`${item.name}を編集`}
+            className={buttonVariants({ variant: 'ghost' })}
+        >
+            編集
+        </Link>
     );
 }

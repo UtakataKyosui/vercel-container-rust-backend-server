@@ -36,7 +36,7 @@ export default function Show({ item }: Props) {
                     </div>
                 )}
                 <div className="grid content-start gap-4">
-                    <dl className="grid gap-3 text-sm">
+                    <dl className="grid gap-3 text-sm wrap-anywhere">
                         <div className="grid gap-0.5">
                             <dt className="text-muted-foreground">カテゴリ</dt>
                             <dd>{item.category ?? '未設定'}</dd>
@@ -49,9 +49,7 @@ export default function Show({ item }: Props) {
                         </div>
                         <div className="grid gap-0.5">
                             <dt className="text-muted-foreground">説明</dt>
-                            <dd className="break-words whitespace-pre-wrap">
-                                {item.description ?? '説明はありません。'}
-                            </dd>
+                            <dd className="whitespace-pre-wrap">{item.description ?? '説明はありません。'}</dd>
                         </div>
                     </dl>
                     <div className="flex flex-wrap gap-2">

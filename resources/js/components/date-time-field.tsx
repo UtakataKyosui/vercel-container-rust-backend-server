@@ -24,7 +24,7 @@ export function DateTimeField({ name, label, defaultValue, error }: Props) {
                 onChange={(event) => setLocal(event.target.value)}
                 aria-invalid={Boolean(error)}
                 aria-describedby={error ? `${name}-error` : undefined}
-                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 aria-invalid:border-destructive"
+                className="h-10 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 aria-invalid:border-destructive"
             />
             <input type="hidden" name={name} value={local ? toUtc(local) : ''} />
             {error && (

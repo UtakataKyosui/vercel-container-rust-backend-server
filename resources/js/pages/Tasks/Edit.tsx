@@ -82,9 +82,12 @@ export default function Edit({
                 ) : (
                     <ul aria-label="先行タスク" className="divide-y rounded-xl border bg-card">
                         {prerequisites.map((prerequisite) => (
-                            <li key={prerequisite.id} className="flex items-center justify-between gap-3 p-4 sm:px-5">
+                            <li
+                                key={prerequisite.id}
+                                className="flex flex-col items-start justify-between gap-3 p-4 sm:flex-row sm:items-center sm:px-5"
+                            >
                                 <div className="grid min-w-0 gap-1">
-                                    <p className="font-medium break-words">{prerequisite.title}</p>
+                                    <p className="font-medium wrap-anywhere">{prerequisite.title}</p>
                                     <p className="text-xs text-muted-foreground">
                                         {prerequisite.completed ? '完了' : '未完了'}
                                     </p>
@@ -135,10 +138,10 @@ export default function Edit({
                         {required_items.map((item) => (
                             <li
                                 key={item.id}
-                                className="flex flex-wrap items-center justify-between gap-3 p-4 sm:flex-nowrap sm:px-5"
+                                className="flex flex-col items-start justify-between gap-3 p-4 sm:flex-row sm:items-center sm:px-5"
                             >
                                 <div className="grid min-w-0 gap-1">
-                                    <p className="font-medium break-words">{item.name}</p>
+                                    <p className="font-medium wrap-anywhere">{item.name}</p>
                                     <p className="text-xs text-muted-foreground">
                                         {item.prepared ? '準備済み' : '未準備'}・必要数 {item.quantity}・
                                         {item.stock === null ? '在庫管理なし' : '在庫 ' + item.stock}
@@ -149,7 +152,7 @@ export default function Edit({
                                         </p>
                                     )}
                                 </div>
-                                <div className="flex shrink-0 items-center gap-2">
+                                <div className="flex max-w-full flex-wrap items-center gap-2 sm:shrink-0">
                                     <Form
                                         action={`/tasks/${task.id}/items/${item.id}/preparation`}
                                         method={item.prepared ? 'delete' : 'put'}
@@ -266,7 +269,7 @@ function Select({
                 required
                 aria-invalid={Boolean(error)}
                 aria-describedby={error ? `${name}-error` : undefined}
-                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 aria-invalid:border-destructive"
+                className="h-10 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 aria-invalid:border-destructive"
             >
                 {options.map((option) => (
                     <option key={option.id} value={option.id}>

@@ -110,7 +110,7 @@ export function ItemFields({ errors, categories = [], item }: Props) {
                     accept="image/*"
                     aria-invalid={Boolean(errors.image)}
                     aria-describedby={describedBy('image')}
-                    className="block w-full text-sm file:mr-3 file:h-10 file:rounded-lg file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium"
+                    className="block w-full min-w-0 text-sm file:mr-3 file:h-10 file:rounded-lg file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium"
                 />
             </Field>
             {item?.image_url && (

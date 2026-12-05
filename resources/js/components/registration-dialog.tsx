@@ -44,7 +44,7 @@ export function RegistrationDialog({ action, title, children }: Props) {
                     {({ errors, processing }) => (
                         <>
                             {children(errors)}
-                            <div className="flex justify-end gap-2">
+                            <div className="flex flex-wrap justify-end gap-2">
                                 <Button
                                     type="button"
                                     variant="outline"

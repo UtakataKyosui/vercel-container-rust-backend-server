@@ -46,17 +46,10 @@ export default function Index({
                     完了にすると、必要なアイテムの在庫が必要数ぶん減ります。
                 </p>
             )}
-            <div
-                role="region"
-                aria-label="タスクのカンバン"
-                tabIndex={0}
-                className="overflow-x-auto rounded-xl pb-3 focus-visible:outline-2 focus-visible:outline-ring"
-            >
-                <div className="grid grid-cols-[repeat(3,minmax(15rem,1fr))] gap-4">
-                    <TaskColumn title="今できること" indicator="bg-sky-500" tasks={actionable} />
-                    <TaskColumn title="待ち" indicator="bg-amber-500" tasks={waiting} />
-                    <TaskColumn title="完了" indicator="bg-emerald-500" tasks={completed} />
-                </div>
+            <div role="region" aria-label="タスクのカンバン" className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <TaskColumn title="今できること" indicator="bg-sky-500" tasks={actionable} />
+                <TaskColumn title="待ち" indicator="bg-amber-500" tasks={waiting} />
+                <TaskColumn title="完了" indicator="bg-emerald-500" tasks={completed} />
             </div>
         </Workspace>
     );
@@ -64,7 +57,7 @@ export default function Index({
 
 function TaskColumn({ title, indicator, tasks }: { title: string; indicator: string; tasks: (Task | WaitingTask)[] }) {
     return (
-        <section className="min-h-56 min-w-0 rounded-xl border bg-muted/60 p-3">
+        <section className="min-w-0 rounded-xl border bg-muted/60 p-3 md:min-h-56">
             <header className="mb-3 flex items-center justify-between gap-2 px-1">
                 <h2 className="flex items-center gap-2 text-sm font-semibold">
                     <span aria-hidden className={`size-2 rounded-full ${indicator}`} />
