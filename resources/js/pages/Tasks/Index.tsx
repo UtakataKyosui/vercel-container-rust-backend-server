@@ -11,9 +11,12 @@ type Task = {
     completed: boolean;
 };
 
+type RequiredItem = { id: number; name: string; prepared: boolean; quantity: number; stock: number };
+
 type WaitingTask = Task & {
     waiting_on: { id: number; title: string }[];
-    missing_items: { id: number; name: string }[];
+    missing_items: RequiredItem[];
+    short_items: RequiredItem[];
 };
 
 export default function Index({
@@ -78,6 +81,11 @@ function TaskSection({
                 {title}
                 <span className="ml-2 font-normal text-muted-foreground">{tasks.length}</span>
             </h2>
+            {title === '今できること' && (
+                <p className="text-xs text-muted-foreground">
+                    完了にすると、必要なアイテムの在庫が必要数ぶん減ります。
+                </p>
+            )}
             {tasks.length === 0 ? (
                 <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
                     {emptyText}
@@ -111,6 +119,11 @@ function TaskRow({ task }: { task: Task | WaitingTask }) {
                         {waiting.missing_items.length > 0 && (
                             <p>品物が未準備: {waiting.missing_items.map((item) => item.name).join('、')}</p>
                         )}
+                        {waiting.short_items.map((item) => (
+                            <p key={item.id} className="font-medium text-destructive">
+                                在庫不足: {item.name} 必要{item.quantity}/在庫{item.stock}
+                            </p>
+                        ))}
                     </div>
                 ) : (
                     <p className="text-xs text-muted-foreground">{task.completed ? '完了' : '未完了'}</p>

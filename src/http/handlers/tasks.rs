@@ -3,7 +3,16 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
+use serde::Serialize;
+
 use crate::models::{Item, Readiness, Task, User};
+
+#[derive(Serialize)]
+struct AvailableItem {
+    id: u64,
+    name: String,
+    stock: i32,
+}
 
 #[laravel::input(fills = Task)]
 #[validate(authenticated)]
@@ -59,6 +68,11 @@ pub async fn edit(Authenticated(user): Authenticated<User>, Params(id): Params<u
         .await?
         .into_iter()
         .filter(|candidate| required_items.iter().all(|linked| linked.id != candidate.id))
+        .map(|item| AvailableItem {
+            id: item.id,
+            name: item.name,
+            stock: item.stock,
+        })
         .collect::<Vec<_>>();
 
     Ok(inertia::render(

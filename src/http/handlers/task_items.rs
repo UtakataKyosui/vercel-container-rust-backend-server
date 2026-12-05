@@ -11,6 +11,8 @@ use crate::models::{Item, Task, TaskItem, User};
 pub struct TaskItemForm {
     #[validate(required)]
     item_id: u64,
+    #[validate(min_value(1), max_value(10000))]
+    quantity: Option<i32>,
 }
 
 pub async fn store(
@@ -45,6 +47,7 @@ pub async fn store(
     create!(TaskItem {
         task_id: task.id,
         item_id,
+        quantity: form.quantity.unwrap_or(1),
     })
     .await?;
     Ok(redirect!(tasks::edit, id))
