@@ -49,11 +49,25 @@ jobs:
                     exit 0
                   fi
 
-                  list_active | jq -r --arg branch "$BRANCH" --arg sha "$GITHUB_SHA" --argjson created "$current_created" \
+                  ids=$(list_active | jq -r --arg branch "$BRANCH" --arg sha "$GITHUB_SHA" --argjson created "$current_created" \
                     '.deployments[]
                      | select(.gitSource.ref == $branch and .gitSource.sha != $sha and .created < $created)
-                     | .uid' |
-                    while read -r id; do
-                      echo "Cancelling $id"
-                      npx --yes "$VERCEL_CLI" api -X PATCH "/v12/deployments/$id/cancel?teamId=$VERCEL_TEAM_ID" --silent
-                    done
+                     | .uid')
+
+                  # A deployment can finish between listing and cancelling, which makes the PATCH fail.
+                  for id in $ids; do
+                    echo "Cancelling $id"
+                    npx --yes "$VERCEL_CLI" api -X PATCH "/v12/deployments/$id/cancel?teamId=$VERCEL_TEAM_ID" --silent ||
+                      echo "::warning::Cancel request for $id failed"
+                  done
+
+                  # Anything still active after the loop failed for a reason other than finishing on its own.
+                  remaining=$(list_active | jq -r '.deployments[].uid')
+                  failed=0
+                  for id in $ids; do
+                    if grep -qx "$id" <<<"$remaining"; then
+                      echo "::error::Deployment $id is still active after cancelling"
+                      failed=1
+                    fi
+                  done
+                  exit $failed
