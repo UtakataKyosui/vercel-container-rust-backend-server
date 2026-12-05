@@ -1,3 +1,4 @@
+import { CategoryField } from '@/components/category-field';
 import { FormField } from '@/components/form-field';
 
 const inputClass =
@@ -6,7 +7,7 @@ const inputClass =
 export type ItemValues = {
     name?: string;
     description?: string | null;
-    category?: string | null;
+    categories?: string[];
     stock?: number | null;
     image_url?: string | null;
 };
@@ -66,22 +67,7 @@ export function ItemFields({ errors, categories = [], item }: Props) {
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
                 <Field name="category" label="カテゴリ（任意）" error={errors.category}>
-                    <input
-                        id="category"
-                        name="category"
-                        type="text"
-                        list="category-options"
-                        maxLength={100}
-                        defaultValue={item?.category ?? ''}
-                        aria-invalid={Boolean(errors.category)}
-                        aria-describedby={describedBy('category')}
-                        className={`${inputClass} h-10`}
-                    />
-                    <datalist id="category-options">
-                        {categories.map((category) => (
-                            <option key={category} value={category} />
-                        ))}
-                    </datalist>
+                    <CategoryField initial={item?.categories} options={categories} error={errors.category} />
                 </Field>
                 <Field name="stock" label="在庫数（任意）" hint="空欄なら在庫を管理しません" error={errors.stock}>
                     <input

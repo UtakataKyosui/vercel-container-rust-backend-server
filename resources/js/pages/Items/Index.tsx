@@ -2,6 +2,7 @@ import { Form, Link } from '@inertiajs/react';
 import { ImageOff } from 'lucide-react';
 import { useState } from 'react';
 
+import { CategoryTags } from '@/components/category-tags';
 import { ItemFields } from '@/components/item-fields';
 import { RegistrationDialog } from '@/components/registration-dialog';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -11,7 +12,7 @@ type Item = {
     id: number;
     name: string;
     description: string | null;
-    category: string | null;
+    categories: string[];
     image_url: string | null;
     stock: number | null;
 };
@@ -27,7 +28,7 @@ const ALL = '';
 
 export default function Index({ items, categories, driveAvailable, driveConnected }: Props) {
     const [filter, setFilter] = useState(ALL);
-    const visible = filter === ALL ? items : items.filter((item) => item.category === filter);
+    const visible = filter === ALL ? items : items.filter((item) => item.categories.includes(filter));
 
     return (
         <Workspace
@@ -148,7 +149,9 @@ function ItemCard({ item }: { item: Item }) {
             <dl className="grid gap-2">
                 <div>
                     <dt className="text-xs text-muted-foreground">カテゴリ</dt>
-                    <dd>{item.category || '—'}</dd>
+                    <dd>
+                        <CategoryTags categories={item.categories} />
+                    </dd>
                 </div>
                 <div>
                     <dt className="text-xs text-muted-foreground">説明</dt>
@@ -180,11 +183,7 @@ function ItemRow({ item }: { item: Item }) {
                 </Link>
             </th>
             <td className="px-4 py-3 wrap-anywhere">
-                {item.category ? (
-                    <span className="inline-block rounded-lg bg-secondary px-2 py-0.5 text-xs">{item.category}</span>
-                ) : (
-                    <span className="text-muted-foreground">—</span>
-                )}
+                <CategoryTags categories={item.categories} />
             </td>
             <td className="px-4 py-3 text-muted-foreground">
                 <p className="line-clamp-2 wrap-anywhere">{item.description || '—'}</p>

@@ -1,6 +1,6 @@
 use app::models::{Item, ItemImage, User};
 use laravel::http::client::Attachment;
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 #[laravel::test]
@@ -105,7 +105,7 @@ async fn items_store_details_and_suggest_categories(app: Application) -> laravel
         .form([
             ("name", "封筒"),
             ("description", "長形3号"),
-            ("category", " 文房具 "),
+            ("category", " 文房具、発送, 文房具 "),
             ("stock", "12"),
         ])
         .await
@@ -128,14 +128,54 @@ async fn items_store_details_and_suggest_categories(app: Application) -> laravel
 
     let list = app.get("/items").acting_as(&owner).await;
     let page = list.assert_inertia();
-    page.equals("categories", json!(["文房具"]));
+    page.equals("categories", json!(["文房具", "発送"]));
     page.equals("items.2.name", "封筒");
     page.equals("items.2.description", "長形3号");
-    page.equals("items.2.category", "文房具");
+    page.equals("items.2.category", "文房具,発送");
+    page.equals("items.2.categories", json!(["文房具", "発送"]));
     page.equals("items.2.stock", 12);
     page.equals("items.2.image_url", json!(null));
     page.equals("items.1.stock", json!(null));
     page.equals("items.0.category", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn existing_categories_can_be_removed_individually(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let item = create!(Item {
+        user_id: owner.id,
+        name: "封筒",
+        category: "テスト, test, テスト",
+    })
+    .await?;
+    let url = format!("/items/{}", item.id);
+
+    app.get(format!("{url}/edit"))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("item.categories", json!(["テスト", "test"]))
+        .equals("categories", json!(["test", "テスト"]));
+
+    app.put(&url)
+        .acting_as(&owner)
+        .form([("name", "封筒"), ("category", "test")])
+        .await
+        .assert_redirect_to("/items");
+    app.get(&url)
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("item.categories", json!(["test"]));
+
+    app.put(&url)
+        .acting_as(&owner)
+        .form([("name", "封筒"), ("category", "")])
+        .await
+        .assert_redirect_to("/items");
+    assert_eq!(Item::find_for_user(owner.id, item.id).await?.category, None);
 
     Ok(())
 }
