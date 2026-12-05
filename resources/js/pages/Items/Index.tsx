@@ -17,16 +17,44 @@ type Item = {
 type Props = {
     items: Item[];
     categories: string[];
+    driveAvailable: boolean;
+    driveConnected: boolean;
 };
 
 const ALL = '';
 
-export default function Index({ items, categories }: Props) {
+export default function Index({ items, categories, driveAvailable, driveConnected }: Props) {
     const [filter, setFilter] = useState(ALL);
     const visible = filter === ALL ? items : items.filter((item) => item.category === filter);
 
     return (
         <Workspace title="アイテム">
+            {driveAvailable && (
+                <section aria-label="Google Drive" className="grid gap-3 rounded-xl border bg-card p-4 sm:p-5">
+                    <p className="text-sm">
+                        {driveConnected
+                            ? 'Google Drive に連携済みです。アイテムの変更は自動で同期されます。'
+                            : 'Google Drive と連携すると、マイドライブの専用フォルダにアイテムと画像を保存します。'}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {driveConnected && (
+                            <Form action="/items/google-drive" method="put">
+                                {({ processing }) => (
+                                    <Button type="submit" variant="outline" disabled={processing}>
+                                        {processing ? '同期中…' : 'すべて同期'}
+                                    </Button>
+                                )}
+                            </Form>
+                        )}
+                        <Link
+                            href="/auth/google-drive/redirect"
+                            className={buttonVariants({ variant: driveConnected ? 'ghost' : 'outline' })}
+                        >
+                            {driveConnected ? 'Google Drive と再連携' : 'Google Drive と連携'}
+                        </Link>
+                    </div>
+                </section>
+            )}
             <Form
                 action="/items"
                 method="post"

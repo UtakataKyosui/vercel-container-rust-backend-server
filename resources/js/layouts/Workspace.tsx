@@ -9,7 +9,7 @@ type Props = {
 };
 
 export function Workspace({ title, children }: Props) {
-    const { component } = usePage();
+    const { component, props } = usePage();
 
     return (
         <div lang="ja" className="min-h-dvh bg-muted/30">
@@ -43,6 +43,11 @@ export function Workspace({ title, children }: Props) {
             </header>
             <main className="mx-auto grid max-w-3xl gap-6 px-4 py-8 sm:px-6 sm:py-12">
                 <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+                {typeof props.driveStatus === 'string' && (
+                    <p role="status" className="rounded-xl border bg-card p-4 text-sm">
+                        {props.driveStatus}
+                    </p>
+                )}
                 {children}
             </main>
         </div>

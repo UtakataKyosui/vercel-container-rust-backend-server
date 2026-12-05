@@ -6,8 +6,8 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 
-use crate::images;
 use crate::models::{Item, ItemImage, User};
+use crate::{google_drive, images};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -36,8 +36,18 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .await?;
     let categories = Item::categories_for_user(user.id).await?;
     let items = Item::resources(items);
+    let drive_available = google_drive::enabled() && google_drive::google_account(user.id).await?.is_some();
+    let drive_connected = drive_available && google_drive::connected(user.id).await?;
 
-    Ok(inertia::render("Items/Index", props! { items, categories }))
+    Ok(inertia::render(
+        "Items/Index",
+        props! {
+            items,
+            categories,
+            driveAvailable => drive_available,
+            driveConnected => drive_connected,
+        },
+    ))
 }
 
 pub async fn store(
@@ -47,7 +57,7 @@ pub async fn store(
     let image = normalized(form.image).await?;
     let image_version = image.as_ref().map(|_| new_version());
 
-    db::transaction(async |_| {
+    let item_id = db::transaction(async |_| {
         let item = create!(Item {
             user_id: user.id,
             name: form.name.clone(),
@@ -61,11 +71,11 @@ pub async fn store(
             save_image(item.id, data.clone()).await?;
         }
 
-        Ok(())
+        Ok(item.id)
     })
     .await?;
 
-    Ok(redirect!(index))
+    Ok(google_drive::sync_changes(user.id, &[item_id], redirect!(index)).await)
 }
 
 pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Page> {
@@ -120,7 +130,7 @@ pub async fn update(
     })
     .await?;
 
-    Ok(redirect!(index))
+    Ok(google_drive::sync_changes(user.id, &[item_id], redirect!(index)).await)
 }
 
 /// Resizes the upload off the async runtime; bytes that are not a decodable image fail the `image` field.

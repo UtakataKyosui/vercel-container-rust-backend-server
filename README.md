@@ -40,6 +40,12 @@ docker run --rm -e DATABASE_URL -e APP_KEY laravel-vercel /usr/local/bin/laravel
 
 Item images are stored in the `item_images` table, so they survive container redeploys without object storage. Uploads are resized to at most 1024px on the longest side and re-encoded as JPEG (transparent areas become white). The list shows them as thumbnails and the detail page at full size, both from `GET /items/{item}/image`, which only serves the owner's items.
 
+### Google Drive item sync
+
+Enable the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) and register `/auth/google-drive/callback` on your application URL as an authorized redirect URI. For local development, use `http://localhost:8000/auth/google-drive/callback`. Set `GOOGLE_DRIVE_CLIENT_ID` and `GOOGLE_DRIVE_CLIENT_SECRET` to the web OAuth client's credentials. You can use the same client as Google sign-in. The connection uses `openid` to verify the Google account and [`drive.file`](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) to manage files created by the app. Run the database migrations and keep `APP_KEY` stable so the app can decrypt stored refresh tokens.
+
+Sign in with Google and choose **Google Drive と連携** on the Items page to create **タスク管理 - アイテム** in My Drive and sync existing items. Each item has an `item-<id>.json` file and, when it has an image, an `item-<id>.jpg` file. Item saves and task stock changes update Drive after the database commits. Removing an image sends its Drive copy to the trash. If Drive is unavailable, the app keeps the database change and shows a message. **すべて同期** retries from the current database state. The database is the source of truth and the sync runs from the app to Drive.
+
 ### Preview from a GitHub Actions build
 
 The `Vercel container preview` workflow builds `Dockerfile.vercel` with Buildx and caches intermediate layers in GitHub Actions. Pull requests that change build inputs run the build and check `/up` and `/api/version` locally in the runner. A manual run on `main` pushes the image to Vercel Container Registry (VCR) and deploys a Preview using a minimal Dockerfile that references the image by digest. The run summary records the Preview URL and image digest, and the job checks `/up` on the deployed container.

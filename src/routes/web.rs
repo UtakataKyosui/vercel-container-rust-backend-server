@@ -3,8 +3,8 @@ use laravel::http::middleware::{CacheHeaders, PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    google_sessions, item_images, items, registration, sessions, task_completion, task_item_preparation, task_items,
-    task_prerequisites, tasks, welcome,
+    google_drive_connections, google_sessions, item_images, items, registration, sessions, task_completion,
+    task_item_preparation, task_items, task_prerequisites, tasks, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -47,6 +47,15 @@ pub fn routes(route: &mut Router) {
         route.delete("/tasks/{task}/items/{item}/preparation", task_item_preparation::destroy);
         route.get("/items", items::index);
         route.post("/items", items::store);
+        route
+            .get("/auth/google-drive/redirect", google_drive_connections::create)
+            .middleware(Throttle::per_minute(10).bucket("google-drive-redirect"));
+        route
+            .get("/auth/google-drive/callback", google_drive_connections::store)
+            .middleware(Throttle::per_minute(10).bucket("google-drive-callback"));
+        route
+            .put("/items/google-drive", google_drive_connections::update)
+            .middleware(Throttle::per_minute(10).bucket("google-drive-sync"));
         route.get("/items/{item}", items::show);
         route.get("/items/{item}/edit", items::edit);
         route.put("/items/{item}", items::update);
