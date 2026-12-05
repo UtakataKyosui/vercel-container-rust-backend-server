@@ -34,7 +34,19 @@ async fn link(task: &Task, item: &Item, quantity: i32) -> laravel::Result<()> {
 }
 
 async fn stock_of(item: &Item) -> laravel::Result<i32> {
+    Ok(stock_state(item).await?.expect("item tracks stock"))
+}
+
+async fn stock_state(item: &Item) -> laravel::Result<Option<i32>> {
     Ok(Item::query().filter(Item::id.eq(item.id)).first_or_fail().await?.stock)
+}
+
+async fn untracked_item(user: &User, name: &str) -> laravel::Result<Item> {
+    create!(Item {
+        user_id: user.id,
+        name: name.to_string(),
+    })
+    .await
 }
 
 async fn completed(task: &Task) -> laravel::Result<bool> {
@@ -244,6 +256,82 @@ async fn readiness_lists_short_items_and_makes_the_task_wait(app: Application) -
         .equals("waiting.0.short_items.0.quantity", 5)
         .equals("waiting.0.short_items.0.stock", 2)
         .has_count("waiting.0.missing_items", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn untracked_items_never_block_decrement_or_restore(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let (task, tracked) = task_needing(&owner, "申請する", 4, 2).await?;
+    let loose = untracked_item(&owner, "メモ").await?;
+    link(&task, &loose, 5).await?;
+
+    app.put(format!("/tasks/{}/completion", task.id))
+        .acting_as(&owner)
+        .await
+        .assert_redirect_to("/tasks");
+    assert!(completed(&task).await?);
+    assert_eq!(stock_of(&tracked).await?, 2);
+    assert_eq!(stock_state(&loose).await?, None);
+
+    app.delete(format!("/tasks/{}/completion", task.id))
+        .acting_as(&owner)
+        .await
+        .assert_redirect_to("/tasks");
+    assert_eq!(stock_of(&tracked).await?, 4);
+    assert_eq!(stock_state(&loose).await?, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn untracked_items_are_never_short(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let task = create!(Task {
+        user_id: owner.id,
+        title: "書く".to_string(),
+    })
+    .await?;
+    let loose = untracked_item(&owner, "メモ").await?;
+    link(&task, &loose, 9).await?;
+
+    app.get("/tasks")
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("actionable.0.id", task.id)
+        .equals("waiting", json!([]));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn required_items_of_a_completed_task_cannot_change(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let (task, envelope) = task_needing(&owner, "申請する", 4, 2).await?;
+    let stamp = untracked_item(&owner, "切手").await?;
+
+    app.put(format!("/tasks/{}/completion", task.id))
+        .acting_as(&owner)
+        .await
+        .assert_redirect_to("/tasks");
+
+    app.post(format!("/tasks/{}/items", task.id))
+        .acting_as(&owner)
+        .form([("item_id", stamp.id.to_string())])
+        .await
+        .assert_invalid(&["item_id"]);
+    app.delete(format!("/tasks/{}/items/{}", task.id, envelope.id))
+        .acting_as(&owner)
+        .await
+        .assert_invalid(&["item_id"]);
+
+    app.delete(format!("/tasks/{}/completion", task.id))
+        .acting_as(&owner)
+        .await
+        .assert_redirect_to("/tasks");
+    assert_eq!(stock_of(&envelope).await?, 4);
 
     Ok(())
 }

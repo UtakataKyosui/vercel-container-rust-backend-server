@@ -1,5 +1,5 @@
 use laravel::auth::Authenticated;
-use laravel::db;
+use laravel::db::{self, col};
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
@@ -21,12 +21,12 @@ pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<
         }
         // Ordered by item so concurrent completions lock rows in the same order.
         for link in links_of(id).await? {
-            let taken = Item::query()
-                .filter(Item::user_id.eq(user.id) & Item::id.eq(link.item_id) & Item::stock.ge(link.quantity))
-                .decrement(Item::stock, link.quantity)
+            let taken = db::table("items")
+                .filter(col("user_id").eq(user.id) & col("id").eq(link.item_id) & col("stock").ge(link.quantity))
+                .decrement("stock", link.quantity)
                 .await?;
             if taken == 0 {
-                return Err(completion_error("在庫が不足しています。".to_string()));
+                shortage_unless_untracked(user.id, &link).await?;
             }
         }
 
@@ -43,9 +43,9 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, Params(id): Param
     db::transaction(async |_| {
         if flip_completed(user.id, id, false).await? {
             for link in links_of(id).await? {
-                Item::query()
-                    .filter(Item::user_id.eq(user.id) & Item::id.eq(link.item_id))
-                    .increment(Item::stock, link.quantity)
+                db::table("items")
+                    .filter(col("user_id").eq(user.id) & col("id").eq(link.item_id) & col("stock").is_not_null())
+                    .increment("stock", link.quantity)
                     .await?;
             }
         }
@@ -61,6 +61,23 @@ fn completion_error(message: String) -> laravel::Error {
     let mut errors = InvalidInput::new();
     errors.add("completed", message);
     errors.into()
+}
+
+/// A refused decrement is fine for an untracked item; otherwise it means the stock ran out meanwhile.
+async fn shortage_unless_untracked(user_id: u64, link: &TaskItem) -> laravel::Result<()> {
+    let item = Item::query()
+        .filter(Item::user_id.eq(user_id) & Item::id.eq(link.item_id))
+        .first()
+        .await?;
+    let Some(item) = item else {
+        return Err(completion_error("在庫が不足しています。".to_string()));
+    };
+    let Some(stock) = item.stock else { return Ok(()) };
+
+    Err(completion_error(format!(
+        "在庫が不足しています: {}（必要{} / 在庫{}）",
+        item.name, link.quantity, stock
+    )))
 }
 
 /// Only the transition itself returns true, so stock moves exactly once per completion.
@@ -104,7 +121,14 @@ async fn blocked_reason(task: &Task) -> laravel::Result<Option<String>> {
         .await?
         .into_iter()
         .filter(RequiredItem::is_short)
-        .map(|item| format!("{}（必要{} / 在庫{}）", item.name, item.quantity, item.stock))
+        .map(|item| {
+            format!(
+                "{}（必要{} / 在庫{}）",
+                item.name,
+                item.quantity,
+                item.stock.unwrap_or_default()
+            )
+        })
         .collect();
     if !short.is_empty() {
         reasons.push(format!("在庫が不足しています: {}", short.join("、")));

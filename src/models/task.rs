@@ -27,7 +27,8 @@ pub struct RequiredItem {
     pub name: String,
     pub prepared: bool,
     pub quantity: i32,
-    pub stock: i32,
+    /// None when the item is not tracked.
+    pub stock: Option<i32>,
 }
 
 impl RequiredItem {
@@ -42,7 +43,7 @@ impl RequiredItem {
     }
 
     pub fn is_short(&self) -> bool {
-        self.stock < self.quantity
+        self.stock.is_some_and(|stock| stock < self.quantity)
     }
 }
 

@@ -1,5 +1,6 @@
 use app::models::{Item, User};
 use laravel::http::client::Attachment;
+use laravel::model::update;
 use laravel::storage;
 use laravel::testing::prelude::*;
 
@@ -134,7 +135,7 @@ async fn items_store_details_and_suggest_categories(app: Application) -> laravel
     page.equals("items.2.category", "文房具");
     page.equals("items.2.stock", 12);
     page.equals("items.2.image_url", json!(null));
-    page.equals("items.1.stock", 0);
+    page.equals("items.1.stock", json!(null));
     page.equals("items.0.category", json!(null));
 
     Ok(())
@@ -211,7 +212,7 @@ async fn item_images_are_uploaded_replaced_and_removed(app: Application) -> lara
         .assert_redirect_to("/items");
     let kept = Item::find_for_user(owner.id, id).await?;
     assert_eq!(kept.image_path.as_deref(), Some(second.as_str()));
-    assert_eq!(kept.stock, 3);
+    assert_eq!(kept.stock, Some(3));
 
     app.put(&url)
         .acting_as(&owner)
@@ -220,6 +221,58 @@ async fn item_images_are_uploaded_replaced_and_removed(app: Application) -> lara
         .assert_redirect_to("/items");
     assert!(Item::find_for_user(owner.id, id).await?.image_path.is_none());
     disk.assert_missing(&second).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn saving_a_stale_edit_form_keeps_stock_that_changed_meanwhile(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    app.post("/items")
+        .acting_as(&owner)
+        .form([("name", "封筒"), ("stock", "5")])
+        .await
+        .assert_redirect_to("/items");
+    let list = app.get("/items").acting_as(&owner).await;
+    let id = list
+        .assert_inertia()
+        .prop("items.0.id")
+        .and_then(|id| id.as_u64())
+        .expect("item ID");
+    let url = format!("/items/{id}");
+
+    // A task completion used 3 after the form loaded with stock 5.
+    let mut item = Item::find_for_user(owner.id, id).await?;
+    update!(item { stock: 2 }).await?;
+
+    app.put(&url)
+        .acting_as(&owner)
+        .form([("name", "長形封筒"), ("stock", "5"), ("stock_was", "5")])
+        .await
+        .assert_redirect_to("/items");
+    let saved = Item::find_for_user(owner.id, id).await?;
+    assert_eq!(saved.name, "長形封筒");
+    assert_eq!(saved.stock, Some(2));
+
+    app.put(&url)
+        .acting_as(&owner)
+        .form([("name", "長形封筒"), ("stock", "9"), ("stock_was", "5")])
+        .await
+        .assert_redirect_to("/items");
+    assert_eq!(Item::find_for_user(owner.id, id).await?.stock, Some(9));
+
+    app.put(&url)
+        .acting_as(&owner)
+        .form([("name", "長形封筒"), ("stock", ""), ("stock_was", "9")])
+        .await
+        .assert_redirect_to("/items");
+    assert_eq!(Item::find_for_user(owner.id, id).await?.stock, None);
+
+    app.get(format!("{url}/edit"))
+        .acting_as(&owner)
+        .await
+        .assert_inertia()
+        .equals("categories", json!([]));
 
     Ok(())
 }

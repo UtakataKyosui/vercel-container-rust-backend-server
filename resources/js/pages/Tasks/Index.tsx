@@ -11,7 +11,7 @@ type Task = {
     completed: boolean;
 };
 
-type RequiredItem = { id: number; name: string; prepared: boolean; quantity: number; stock: number };
+type RequiredItem = { id: number; name: string; prepared: boolean; quantity: number; stock: number | null };
 
 type WaitingTask = Task & {
     waiting_on: { id: number; title: string }[];
@@ -121,7 +121,7 @@ function TaskRow({ task }: { task: Task | WaitingTask }) {
                         )}
                         {waiting.short_items.map((item) => (
                             <p key={item.id} className="font-medium text-destructive">
-                                在庫不足: {item.name} 必要{item.quantity}/在庫{item.stock}
+                                在庫不足: {item.name} 必要{item.quantity}/在庫{item.stock ?? 0}
                             </p>
                         ))}
                     </div>

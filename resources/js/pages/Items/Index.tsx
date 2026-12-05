@@ -11,7 +11,7 @@ type Item = {
     description: string | null;
     category: string | null;
     image_url: string | null;
-    stock: number;
+    stock: number | null;
 };
 
 type Props = {
@@ -95,7 +95,9 @@ export default function Index({ items, categories }: Props) {
                                         {item.description}
                                     </p>
                                 )}
-                                {item.stock === 0 ? (
+                                {item.stock === null ? (
+                                    <p className="text-sm text-muted-foreground">在庫管理なし</p>
+                                ) : item.stock === 0 ? (
                                     <p className="text-sm font-medium text-destructive">在庫なし</p>
                                 ) : (
                                     <p className="text-sm text-muted-foreground">在庫 {item.stock}</p>

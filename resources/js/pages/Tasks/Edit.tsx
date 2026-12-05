@@ -6,11 +6,11 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Workspace } from '@/layouts/Workspace';
 
 type TaskSummary = { id: number; title: string; completed: boolean };
-type ItemSummary = { id: number; name: string; stock: number };
+type ItemSummary = { id: number; name: string; stock: number | null };
 type RequiredItem = ItemSummary & { prepared: boolean; quantity: number };
 
 type Props = {
-    task: { id: number; title: string };
+    task: { id: number; title: string; completed: boolean };
     prerequisites: TaskSummary[];
     available_prerequisites: TaskSummary[];
     required_items: RequiredItem[];
@@ -111,10 +111,10 @@ export default function Edit({ task, prerequisites, available_prerequisites, req
                                 <div className="grid min-w-0 gap-1">
                                     <p className="font-medium break-words">{item.name}</p>
                                     <p className="text-xs text-muted-foreground">
-                                        {item.prepared ? '準備済み' : '未準備'}・必要数 {item.quantity}・在庫{' '}
-                                        {item.stock}
+                                        {item.prepared ? '準備済み' : '未準備'}・必要数 {item.quantity}・
+                                        {item.stock === null ? '在庫管理なし' : '在庫 ' + item.stock}
                                     </p>
-                                    {item.stock < item.quantity && (
+                                    {item.stock !== null && item.stock < item.quantity && (
                                         <p role="alert" className="text-xs font-medium text-destructive">
                                             在庫不足（あと {item.quantity - item.stock} 個必要）
                                         </p>
@@ -138,16 +138,18 @@ export default function Edit({ task, prerequisites, available_prerequisites, req
                                             </Button>
                                         )}
                                     </Form>
-                                    <RemoveButton
-                                        action={`/tasks/${task.id}/items/${item.id}`}
-                                        label={`${item.name}を必要なアイテムから外す`}
-                                    />
+                                    {!task.completed && (
+                                        <RemoveButton
+                                            action={`/tasks/${task.id}/items/${item.id}`}
+                                            label={`${item.name}を必要なアイテムから外す`}
+                                        />
+                                    )}
                                 </div>
                             </li>
                         ))}
                     </ul>
                 )}
-                {available_items.length > 0 && (
+                {!task.completed && available_items.length > 0 && (
                     <Form
                         action={`/tasks/${task.id}/items`}
                         method="post"
@@ -163,7 +165,7 @@ export default function Edit({ task, prerequisites, available_prerequisites, req
                                     error={errors.item_id}
                                     options={available_items.map(({ id, name, stock }) => ({
                                         id,
-                                        label: `${name}（在庫 ${stock}）`,
+                                        label: stock === null ? name : name + '（在庫 ' + stock + '）',
                                     }))}
                                 />
                                 <div className="grid gap-1.5">

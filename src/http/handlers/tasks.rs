@@ -11,7 +11,7 @@ use crate::models::{Item, Readiness, Task, User};
 struct AvailableItem {
     id: u64,
     name: String,
-    stock: i32,
+    stock: Option<i32>,
 }
 
 #[laravel::input(fills = Task)]

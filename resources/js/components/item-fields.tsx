@@ -7,7 +7,7 @@ export type ItemValues = {
     name?: string;
     description?: string | null;
     category?: string | null;
-    stock?: number;
+    stock?: number | null;
     image_url?: string | null;
 };
 
@@ -83,7 +83,7 @@ export function ItemFields({ errors, categories = [], item }: Props) {
                         ))}
                     </datalist>
                 </Field>
-                <Field name="stock" label="在庫数" error={errors.stock}>
+                <Field name="stock" label="在庫数（任意）" hint="空欄なら在庫を管理しません" error={errors.stock}>
                     <input
                         id="stock"
                         name="stock"
@@ -91,11 +91,12 @@ export function ItemFields({ errors, categories = [], item }: Props) {
                         inputMode="numeric"
                         min={0}
                         step={1}
-                        defaultValue={item?.stock ?? 0}
+                        defaultValue={item?.stock ?? ''}
                         aria-invalid={Boolean(errors.stock)}
                         aria-describedby={describedBy('stock')}
                         className={`${inputClass} h-10`}
                     />
+                    {item && <input type="hidden" name="stock_was" value={item.stock ?? ''} />}
                 </Field>
             </div>
             <Field name="image" label="画像（任意）" hint="画像ファイル、2MBまで" error={errors.image}>

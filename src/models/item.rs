@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use laravel::model::model;
 use laravel::storage;
 use laravel::time::Timestamp;
@@ -15,8 +17,8 @@ pub struct Item {
     pub category: Option<String>,
     #[serde(skip)]
     pub image_path: Option<String>,
-    #[default]
-    pub stock: i32,
+    /// NULL means the item is not tracked, so it never limits a task.
+    pub stock: Option<i32>,
     #[serde(skip)]
     pub created_at: Timestamp,
     #[serde(skip)]
@@ -30,7 +32,7 @@ pub struct ItemResource {
     description: Option<String>,
     category: Option<String>,
     image_url: Option<String>,
-    stock: i32,
+    stock: Option<i32>,
 }
 
 impl Item {
@@ -39,6 +41,17 @@ impl Item {
             .filter(Self::user_id.eq(user_id) & Self::id.eq(id))
             .first_or_fail()
             .await
+    }
+
+    pub async fn categories_for_user(user_id: u64) -> laravel::Result<BTreeSet<String>> {
+        Ok(Self::query()
+            .filter(Self::user_id.eq(user_id) & Self::category.is_not_null())
+            .pluck(Self::category)
+            .await?
+            .into_iter()
+            .flatten()
+            .filter(|category| !category.is_empty())
+            .collect())
     }
 
     pub fn image_disk_name() -> String {
