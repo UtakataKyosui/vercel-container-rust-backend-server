@@ -50,4 +50,4 @@ RUN mkdir -p storage/app storage/logs && chown -R 10001:10001 storage
 
 USER 10001:10001
 EXPOSE 80
-CMD ["sh", "-ec", "export SERVER_PORT=\"${PORT:-80}\"; exec /usr/local/bin/laravel-app"]
+CMD ["sh", "-ec", "export SERVER_PORT=\"${PORT:-80}\"; if [ \"${VERCEL_ENV:-}\" = preview ] && [ -z \"${APP_URL:-}\" ] && [ -n \"${VERCEL_BRANCH_URL:-}\" ]; then export APP_URL=\"https://${VERCEL_BRANCH_URL}\"; fi; exec /usr/local/bin/laravel-app"]
