@@ -3,5 +3,8 @@ pub mod items;
 pub mod registration;
 pub mod sessions;
 pub mod task_completion;
+pub mod task_item_preparation;
+pub mod task_items;
+pub mod task_prerequisites;
 pub mod tasks;
 pub mod welcome;

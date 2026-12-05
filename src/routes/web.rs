@@ -2,7 +2,10 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
-use crate::http::handlers::{google_sessions, items, registration, sessions, task_completion, tasks, welcome};
+use crate::http::handlers::{
+    google_sessions, items, registration, sessions, task_completion, task_item_preparation, task_items,
+    task_prerequisites, tasks, welcome,
+};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -33,6 +36,15 @@ pub fn routes(route: &mut Router) {
         route.put("/tasks/{task}", tasks::update);
         route.put("/tasks/{task}/completion", task_completion::store);
         route.delete("/tasks/{task}/completion", task_completion::destroy);
+        route.post("/tasks/{task}/prerequisites", task_prerequisites::store);
+        route.delete(
+            "/tasks/{task}/prerequisites/{prerequisite}",
+            task_prerequisites::destroy,
+        );
+        route.post("/tasks/{task}/items", task_items::store);
+        route.delete("/tasks/{task}/items/{item}", task_items::destroy);
+        route.put("/tasks/{task}/items/{item}/preparation", task_item_preparation::store);
+        route.delete("/tasks/{task}/items/{item}/preparation", task_item_preparation::destroy);
         route.get("/items", items::index);
         route.post("/items", items::store);
         route.get("/items/{item}/edit", items::edit);
