@@ -132,6 +132,24 @@
     --sidebar-ring: oklch(0.556 0 0);
 }
 
+.theme-ember {
+    --background: #0a0a0a;
+    --foreground: oklch(0.97 0 0);
+    --card: #141414;
+    --card-foreground: oklch(0.97 0 0);
+    --primary: #ff7a1a;
+    --primary-foreground: #0a0a0a;
+    --secondary: #1c1c1c;
+    --secondary-foreground: oklch(0.97 0 0);
+    --muted: #1c1c1c;
+    --muted-foreground: oklch(0.72 0 0);
+    --accent: #2a1608;
+    --accent-foreground: #ffb27a;
+    --border: oklch(1 0 0 / 12%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: #ff7a1a;
+}
+
 @layer base {
     * {
         @apply border-border outline-ring/50;

@@ -17,8 +17,8 @@ const SPEED = 0.55;
 const CAMERA_Y = 2.6;
 const PITCH = 0.2;
 const FOCAL = 1.6;
-const RED = vec3f(0.961, 0.188, 0.012);
-const EMBER = vec3f(0.55, 0.09, 0.03);
+const ORANGE = vec3f(1.0, 0.478, 0.102);
+const EMBER = vec3f(0.6, 0.2, 0.03);
 
 fn hash(p: vec2f) -> f32 {
   return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453);
@@ -89,7 +89,7 @@ struct VertexOut {
 
   var out: VertexOut;
   out.local = corner;
-  out.color = mix(EMBER, RED, smoothstep(0.2, 0.7, height));
+  out.color = mix(EMBER, ORANGE, smoothstep(0.2, 0.7, height));
   out.alpha = far * near * (0.45 + height * 0.55) * params.intro;
 
   let size = clamp(11.0 / depth, 0.9, 3.6) * params.pixelRatio;
