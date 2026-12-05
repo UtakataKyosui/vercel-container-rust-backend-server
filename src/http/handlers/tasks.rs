@@ -3,7 +3,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
-use crate::models::{Item, Task, User};
+use crate::models::{Item, Readiness, Task, User};
 
 #[laravel::input(fills = Task)]
 #[validate(authenticated)]
@@ -19,7 +19,9 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .get()
         .await?;
 
-    Ok(inertia::render("Tasks/Index", props! { tasks }))
+    let Readiness { actionable, waiting } = Task::readiness_for_user(user.id).await?;
+
+    Ok(inertia::render("Tasks/Index", props! { tasks, actionable, waiting }))
 }
 
 pub async fn store(
