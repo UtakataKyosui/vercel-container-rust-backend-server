@@ -3,6 +3,7 @@ pub mod google_drive_connections;
 pub mod google_sessions;
 pub mod item_images;
 pub mod items;
+pub mod mcp_tokens;
 pub mod sessions;
 pub mod task_calendar_events;
 pub mod task_completion;

@@ -3,8 +3,8 @@ use laravel::http::middleware::{CacheHeaders, PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    calendar_connection, google_drive_connections, google_sessions, item_images, items, sessions, task_calendar_events,
-    task_completion, task_item_preparation, task_items, task_prerequisites, tasks, welcome,
+    calendar_connection, google_drive_connections, google_sessions, item_images, items, mcp_tokens, sessions,
+    task_calendar_events, task_completion, task_item_preparation, task_items, task_prerequisites, tasks, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -61,6 +61,11 @@ pub fn routes(route: &mut Router) {
         route
             .get("/items/{item}/image", item_images::show)
             .middleware(CacheHeaders::new().private().max_age(365.days()).immutable().etag());
+        route.get("/mcp-tokens", mcp_tokens::index);
+        route
+            .post("/mcp-tokens", mcp_tokens::store)
+            .middleware(Throttle::per_minute(10).bucket("mcp-tokens"));
+        route.delete("/mcp-tokens/{token}", mcp_tokens::destroy);
     });
 
     route
