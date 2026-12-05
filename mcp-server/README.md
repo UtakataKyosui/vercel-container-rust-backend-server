@@ -1,8 +1,15 @@
 # タスク・品物 MCP サーバー
 
-AI（Claude Code などの MCP クライアント）から、このアプリのタスクと品物を読み書きするための MCP サーバーです。公式の Go SDK（[`github.com/modelcontextprotocol/go-sdk`](https://github.com/modelcontextprotocol/go-sdk)）で実装し、stdio で動きます。
+AI（Claude Code などの MCP クライアント）から、このアプリのタスクと品物を読み書きするための MCP サーバーです。公式の Go SDK（[`github.com/modelcontextprotocol/go-sdk`](https://github.com/modelcontextprotocol/go-sdk)）で実装しています。
 
-Web アプリを経由せず、PostgreSQL に直接接続します。操作対象は `MCP_USER_EMAIL` で指定した 1 人のユーザーのデータだけです。ユーザー ID は起動時にメールアドレスから解決し、すべてのクエリをそのユーザーに絞り込みます。ツールの引数でユーザーを指定することはできません。
+Web アプリを経由せず、PostgreSQL に直接接続します。起動方法は 2 つあり、どちらも操作対象は 1 人のユーザーのデータだけです。すべてのクエリをそのユーザーに絞り込み、ツールの引数でユーザーを指定することはできません。
+
+| モード | 起動条件 | ユーザーの決め方 |
+| --- | --- | --- |
+| HTTP | `PORT` を設定 | リクエストの `Authorization: Bearer <トークン>`。トークンは Web アプリの **MCP** 画面（`/mcp-tokens`）で発行する |
+| stdio | `PORT` を設定しない | 起動時に `MCP_USER_EMAIL` のメールアドレスから解決する |
+
+HTTP モードは Streamable HTTP の stateless モードで `/mcp` を提供します。Vercel では Web アプリと同じデプロイに載ります（ルートの README の「Deploying to Vercel」を参照）。
 
 ## ツール
 
@@ -42,7 +49,15 @@ Web アプリを経由せず、PostgreSQL に直接接続します。操作対�
 | 変数 | 内容 |
 | --- | --- |
 | `DATABASE_URL` | 必須。マイグレーション済みの PostgreSQL への接続文字列（例: `postgres://postgres@127.0.0.1/laravel`） |
-| `MCP_USER_EMAIL` | 必須。操作対象ユーザーの `users.email`。見つからなければ起動時にエラーで終了します |
+| `PORT` | HTTP モードで待ち受けるポート。設定しなければ stdio モードで動きます |
+| `MCP_USER_EMAIL` | stdio モードで必須。操作対象ユーザーの `users.email`。見つからなければ起動時にエラーで終了します |
+
+## トークン
+
+- Web アプリの **MCP** 画面でトークン名を入力して発行します。トークン（`mcp_` で始まる文字列）は発行直後に 1 度だけ表示されます。
+- データベースには SHA-256 のハッシュ（16 進小文字）だけを保存します。Rust 側の `McpToken::hash` と Go 側の `hashToken` は同じ値を返す必要があります。
+- トークンに有効期限はありません。不要になったら同じ画面で「無効にする」を押すと、次のリクエストから 401 になります。
+- 認証に成功するたびに `last_used_at` を更新し、画面に最終使用日時として表示します。
 
 ## ビルド
 
@@ -55,6 +70,31 @@ go test ./...
 ```
 
 ## Claude Code への登録
+
+### デプロイ済みのサーバー（HTTP）
+
+```sh
+claude mcp add --transport http task-items https://<アプリのドメイン>/mcp \
+  --header "Authorization: Bearer mcp_..."
+```
+
+`.mcp.json` に書く場合:
+
+```json
+{
+  "mcpServers": {
+    "task-items": {
+      "type": "http",
+      "url": "https://<アプリのドメイン>/mcp",
+      "headers": { "Authorization": "Bearer ${TASK_ITEMS_MCP_TOKEN}" }
+    }
+  }
+}
+```
+
+トークンはリポジトリにコミットせず、環境変数などで渡してください。Preview デプロイで Vercel Authentication を有効にしている場合、`/mcp` へのリクエストも Vercel の認証で止まります。Production のドメインを使うか、Protection Bypass for Automation のヘッダーを追加してください。
+
+### 手元のバイナリ（stdio）
 
 プロジェクトの `.mcp.json` に追加する例です。`command` にはビルドしたバイナリの絶対パスを指定します。
 
@@ -106,7 +146,15 @@ claude mcp add task-items \
 
 `get_task` で読めるだけの紐付けを、MCP から変更できるようにします。#7 の提案を AI から採用するには、これが必要です。
 
-完了条件: MCP から次の操作ができる。いずれも `MCP_USER_EMAIL` のユーザーのデータに限る。
+完了条件: MCP から次の操作ができる。いずれも認証したユーザーのデータに限る。
 
 - 先行タスクを追加・削除する。自己参照、循環（`Task::dependent_ids` と同じ判定）、既存の紐付けは拒否する。
 - 必要な品物を追加・削除し、数量と準備済みかどうかを更新する。
+
+### OAuth で認可する
+
+固定のトークンは、ヘッダーを設定できるクライアント（Claude Code、Cursor など）でしか使えません。claude.ai のカスタムコネクタのようにブラウザで認可するクライアントに対応するには、MCP の認可仕様（OAuth 2.1）に移行します。
+
+- `tokenVerifier` を、OAuth のアクセストークンを検証する実装に差し替える。`newHTTPHandler` の他の部分はそのまま使える。
+- `/.well-known/oauth-protected-resource` を Go SDK の `auth.ProtectedResourceMetadataHandler` で提供し、`vercel.json` の rewrites で `mcp` サービスに回す。
+- 認可サーバーは Web アプリ（Google ログイン）側に用意するか、外部の IdP を使う。

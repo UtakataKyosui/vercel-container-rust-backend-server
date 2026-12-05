@@ -36,11 +36,18 @@ To enable it for your OAuth client:
 
 ## MCP server
 
-`mcp-server/` is a Go MCP server (stdio) that lets an AI client read and edit one user's tasks and items directly in the database. See [mcp-server/README.md](mcp-server/README.md) for its tools, setup, and limitations.
+`mcp-server/` is a Go MCP server that lets an AI client read and edit one user's tasks and items directly in the database. It is deployed with the app at `/mcp` and authenticates each request with a token issued on the **MCP** page (`/mcp-tokens`). It can also run locally over stdio. See [mcp-server/README.md](mcp-server/README.md) for its tools, setup, and limitations.
 
 ## Deploying to Vercel
 
-Vercel detects `Dockerfile.vercel` at the project root. The image runs the release binary with prebuilt Vite assets and listens on `PORT`, which defaults to `80`. [Vercel container deployment guide](https://vercel.com/kb/guide/docker)
+`vercel.json` defines two [Vercel Services](https://vercel.com/docs/services) (Beta) that deploy together:
+
+| Service | Build | Routes |
+| --- | --- | --- |
+| `web` | `Dockerfile.vercel` at the project root | Everything except `/mcp` |
+| `mcp` | `mcp-server/Dockerfile` | `/mcp` |
+
+The `web` image runs the release binary with prebuilt Vite assets. Both images listen on `PORT`, which defaults to `80`. Both services read `DATABASE_URL`, and each one is billed as Vercel Functions compute. [Vercel container deployment guide](https://vercel.com/kb/guide/docker)
 
 Connect this repository through Vercel for GitHub and set the Production branch to `main`. Vercel builds each push to `main` automatically. Require the `CI Gate` GitHub check in Vercel Deployment Checks to release the build after CI passes. Also require `CI Gate` and pull requests in the GitHub ruleset for `main`. Require branches to be up to date or use a merge queue. [Vercel Git integration](https://vercel.com/docs/git/vercel-for-github) · [Vercel Deployment Checks](https://vercel.com/docs/deployment-checks)
 
@@ -68,7 +75,7 @@ Sign in with Google and choose **Google Drive と連携** on the Items page to c
 
 ### Preview from a GitHub Actions build
 
-The `Vercel container preview` workflow builds `Dockerfile.vercel` with Buildx and caches intermediate layers in GitHub Actions. Pull requests that change build inputs run the build and check `/up` and `/api/version` locally in the runner. A manual run on `main` pushes the image to Vercel Container Registry (VCR) and deploys a Preview using a minimal Dockerfile that references the image by digest. The run summary records the Preview URL and image digest, and the job checks `/up` on the deployed container.
+The `Vercel container preview` workflow builds `Dockerfile.vercel` with Buildx and caches intermediate layers in GitHub Actions. Pull requests that change build inputs run the build and check `/up` and `/api/version` locally in the runner. A manual run on `main` pushes the image to Vercel Container Registry (VCR) and deploys a Preview using a minimal Dockerfile that references the image by digest. That Preview contains only the `web` service, so `/mcp` is not available there. The run summary records the Preview URL and image digest, and the job checks `/up` on the deployed container.
 
 To enable manual Preview runs, configure the following:
 

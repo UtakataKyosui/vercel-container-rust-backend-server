@@ -1,0 +1,19 @@
+{
+    "$schema": "https://openapi.vercel.sh/vercel.json",
+    "services": {
+        "web": {
+            "root": ".",
+            "runtime": "container",
+            "entrypoint": "Dockerfile.vercel"
+        },
+        "mcp": {
+            "root": "mcp-server",
+            "runtime": "container",
+            "entrypoint": "Dockerfile"
+        }
+    },
+    "rewrites": [
+        { "source": "/mcp", "destination": { "service": "mcp" } },
+        { "source": "/(.*)", "destination": { "service": "web" } }
+    ]
+}
