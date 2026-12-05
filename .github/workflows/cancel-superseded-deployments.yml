@@ -5,7 +5,6 @@ on:
 
 permissions:
     contents: read
-    id-token: write
 
 concurrency:
     group: cancel-superseded-${{ github.ref }}
@@ -26,14 +25,10 @@ jobs:
                   node-version: '26.14.0'
                   package-manager-cache: false
 
-            - name: Authenticate Vercel CLI
-              uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
-              with:
-                  team: ${{ vars.VERCEL_TEAM_ID }}
-
             - name: Cancel deployments of earlier commits on this branch
               env:
                   BRANCH: ${{ github.ref_name }}
+                  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
               run: |
                   list_active() {
                     npx --yes "$VERCEL_CLI" api \
