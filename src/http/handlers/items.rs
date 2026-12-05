@@ -1,11 +1,13 @@
 use laravel::auth::Authenticated;
+use laravel::db::{self, col};
 use laravel::http::UploadedFile;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::storage;
+use laravel::validation::InvalidInput;
 
-use crate::models::{Item, User};
+use crate::images;
+use crate::models::{Item, ItemImage, User};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -33,7 +35,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .get()
         .await?;
     let categories = Item::categories_for_user(user.id).await?;
-    let items = Item::resources(items).await?;
+    let items = Item::resources(items);
 
     Ok(inertia::render("Items/Index", props! { items, categories }))
 }
@@ -42,30 +44,32 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(form): Valid<ItemForm>,
 ) -> laravel::Result<Redirect> {
-    let image_path = match form.image {
-        Some(image) => Some(image.store("items").disk(Item::image_disk_name()).await?),
-        None => None,
-    };
+    let image = normalized(form.image).await?;
+    let image_version = image.as_ref().map(|_| new_version());
 
-    let created = create!(Item {
-        user_id: user.id,
-        name: form.name,
-        description: form.description,
-        category: form.category,
-        image_path: image_path.clone(),
-        stock: form.stock,
+    db::transaction(async |_| {
+        let item = create!(Item {
+            user_id: user.id,
+            name: form.name.clone(),
+            description: form.description.clone(),
+            category: form.category.clone(),
+            image_version,
+            stock: form.stock,
+        })
+        .await?;
+        if let Some(data) = &image {
+            save_image(item.id, data.clone()).await?;
+        }
+
+        Ok(())
     })
-    .await;
-    if let Err(error) = created {
-        discard_image(image_path).await;
-        return Err(error);
-    }
+    .await?;
 
     Ok(redirect!(index))
 }
 
 pub async fn edit(Authenticated(user): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Page> {
-    let item = Item::find_for_user(user.id, id).await?.resource().await?;
+    let item = Item::find_for_user(user.id, id).await?.resource();
     let categories = Item::categories_for_user(user.id).await?;
 
     Ok(inertia::render("Items/Edit", props! { item, categories }))
@@ -77,15 +81,11 @@ pub async fn update(
     Valid(form): Valid<ItemForm>,
 ) -> laravel::Result<Redirect> {
     let mut item = Item::find_for_user(user.id, id).await?;
-    let previous_path = item.image_path.clone();
-    let uploaded = match form.image {
-        Some(image) => Some(image.store("items").disk(Item::image_disk_name()).await?),
-        None => None,
-    };
-    let image_path = match &uploaded {
-        Some(path) => Some(path.clone()),
+    let uploaded = normalized(form.image).await?;
+    let image_version = match &uploaded {
+        Some(_) => Some(new_version()),
         None if form.remove_image => None,
-        None => previous_path.clone(),
+        None => item.image_version,
     };
     // An untouched stock field must not overwrite stock consumed since the form was loaded.
     let stock = if form.stock == form.stock_was {
@@ -93,35 +93,67 @@ pub async fn update(
     } else {
         form.stock
     };
+    let item_id = item.id;
 
-    let updated = update!(item {
-        name: form.name,
-        description: form.description,
-        category: form.category,
-        image_path: image_path.clone(),
-        stock,
+    db::transaction(async |_| {
+        update!(item {
+            name: form.name.clone(),
+            description: form.description.clone(),
+            category: form.category.clone(),
+            image_version,
+            stock,
+        })
+        .await?;
+        match &uploaded {
+            Some(data) => save_image(item_id, data.clone()).await?,
+            None if form.remove_image => delete_image(item_id).await?,
+            None => {}
+        }
+
+        Ok(())
     })
-    .await;
-    if let Err(error) = updated {
-        discard_image(uploaded).await;
-        return Err(error);
-    }
-
-    if image_path != previous_path {
-        discard_image(previous_path).await;
-    }
+    .await?;
 
     Ok(redirect!(index))
 }
 
-/// Cleaning up a stored file must never fail a request whose database work already settled.
-async fn discard_image(path: Option<String>) {
-    let Some(path) = path else { return };
-    let deleted = match storage::disk(&Item::image_disk_name()) {
-        Ok(disk) => disk.delete(&path).await,
-        Err(error) => Err(error),
-    };
-    if let Err(error) = deleted {
-        tracing::warn!(%error, path, "could not delete item image");
+/// Resizes the upload off the async runtime; bytes that are not a decodable image fail the `image` field.
+async fn normalized(upload: Option<UploadedFile>) -> laravel::Result<Option<Vec<u8>>> {
+    let Some(upload) = upload else { return Ok(None) };
+    let bytes = upload.bytes().await?;
+    let result = tokio::task::spawn_blocking(move || images::normalize(&bytes)).await?;
+
+    match result {
+        Ok(data) => Ok(Some(data)),
+        Err(_) => {
+            let mut errors = InvalidInput::new();
+            errors.add("image", "画像を読み込めませんでした。別のファイルを選んでください。");
+            Err(errors.into())
+        }
     }
+}
+
+fn new_version() -> i64 {
+    laravel::time::Timestamp::now().as_microsecond()
+}
+
+async fn save_image(item_id: u64, data: Vec<u8>) -> laravel::Result<()> {
+    delete_image(item_id).await?;
+    create!(ItemImage {
+        item_id,
+        content_type: images::CONTENT_TYPE,
+        data,
+    })
+    .await?;
+
+    Ok(())
+}
+
+async fn delete_image(item_id: u64) -> laravel::Result<()> {
+    db::table("item_images")
+        .filter(col("item_id").eq(item_id))
+        .delete()
+        .await?;
+
+    Ok(())
 }
