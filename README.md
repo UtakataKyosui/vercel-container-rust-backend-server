@@ -14,9 +14,13 @@ If either host port is occupied, set `DOCKER_HTTP_PORT` or `DOCKER_VITE_PORT` be
 
 ## Google sign-in
 
+Users sign in only with Google; there is no password login or registration. Local development needs Google credentials too.
+
 Create a **Web application** OAuth client in [Google Auth Platform](https://console.cloud.google.com/auth/clients). Add `http://localhost:8000/auth/google/callback` as an authorized redirect URI for local development. If you changed `DOCKER_HTTP_PORT`, use the matching port. For a deployment, register its HTTPS `APP_URL` followed by `/auth/google/callback`.
 
 Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in your local `.env` or the deployment's environment, then run the migrations. If the Google app is in testing mode, add the Google accounts you will use as test users.
+
+On first sign-in, a Google account whose email Google has verified is linked to an existing user with the same email. If that user's email was never verified, their password is cleared first, which also ends their existing sessions. A user who is already linked to one Google account cannot be reached from another.
 
 ## Deploying to Vercel
 

@@ -1,8 +1,6 @@
-import { Form, Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 
-import { FormField } from '@/components/form-field';
 import { GoogleLoginLink } from '@/components/google-login-link';
-import { Button } from '@/components/ui/button';
 
 export default function Login({ googleLoginEnabled, status }: { googleLoginEnabled: boolean; status: string | null }) {
     return (
@@ -14,34 +12,13 @@ export default function Login({ googleLoginEnabled, status }: { googleLoginEnabl
                     {status}
                 </p>
             )}
-            {googleLoginEnabled && <GoogleLoginLink />}
-            <Form action="/login" method="post" resetOnError={['password']} className="grid gap-4">
-                {({ errors, processing }) => (
-                    <>
-                        <FormField
-                            name="email"
-                            label="メールアドレス"
-                            type="email"
-                            autoComplete="username"
-                            maxLength={255}
-                            error={errors.email}
-                        />
-                        <FormField
-                            name="password"
-                            label="パスワード"
-                            type="password"
-                            autoComplete="current-password"
-                            error={errors.password}
-                        />
-                        <Button type="submit" size="lg" disabled={processing}>
-                            ログイン
-                        </Button>
-                    </>
-                )}
-            </Form>
-            <Link href="/register" className="text-sm underline underline-offset-4">
-                アカウントを作成
-            </Link>
+            {googleLoginEnabled ? (
+                <GoogleLoginLink />
+            ) : (
+                <p className="text-sm text-muted-foreground">
+                    Google ログインが設定されていないため、ログインできません。
+                </p>
+            )}
         </main>
     );
 }
