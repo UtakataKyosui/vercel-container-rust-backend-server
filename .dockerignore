@@ -16,3 +16,4 @@ public/hot
 bootstrap/ssr
 storage/app/*
 storage/logs/*
+mcp-server

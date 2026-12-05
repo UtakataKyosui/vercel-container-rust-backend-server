@@ -34,6 +34,10 @@ To enable it for your OAuth client:
 - Add the `.../auth/calendar.events` scope under **Data Access** in Google Auth Platform. It is a sensitive scope, so a production app with external users needs Google's verification.
 - While the app's publishing status is **Testing**, only test users can consent, and Google expires their refresh tokens after 7 days. Users then connect again from the task page.
 
+## MCP server
+
+`mcp-server/` is a Go MCP server (stdio) that lets an AI client read and edit one user's tasks and items directly in the database. See [mcp-server/README.md](mcp-server/README.md) for its tools, setup, and limitations.
+
 ## Deploying to Vercel
 
 Vercel detects `Dockerfile.vercel` at the project root. The image runs the release binary with prebuilt Vite assets and listens on `PORT`, which defaults to `80`. [Vercel container deployment guide](https://vercel.com/kb/guide/docker)
