@@ -262,9 +262,11 @@ async fn concurrent_opposite_prerequisites_cannot_form_a_cycle(app: Application)
     let (forward, backward) = tokio::join!(
         app.post(format!("/tasks/{}/prerequisites", first.id))
             .acting_as(&owner)
+            .header("Accept", "application/json")
             .form([("prerequisite_id", second.id.to_string())]),
         app.post(format!("/tasks/{}/prerequisites", second.id))
             .acting_as(&owner)
+            .header("Accept", "application/json")
             .form([("prerequisite_id", first.id.to_string())]),
     );
 
@@ -286,9 +288,11 @@ async fn concurrent_duplicate_prerequisites_are_rejected_with_422(app: Applicati
     let (first, second) = tokio::join!(
         app.post(&url)
             .acting_as(&owner)
+            .header("Accept", "application/json")
             .form([("prerequisite_id", print.id.to_string())]),
         app.post(&url)
             .acting_as(&owner)
+            .header("Accept", "application/json")
             .form([("prerequisite_id", print.id.to_string())]),
     );
 
