@@ -5,17 +5,20 @@ import { Button } from '@/components/ui/button';
 
 type Props = {
     title: string;
+    action?: ReactNode;
+    wide?: boolean;
     children: ReactNode;
 };
 
-export function Workspace({ title, children }: Props) {
+export function Workspace({ title, action, wide = false, children }: Props) {
     const { component, props } = usePage<{ status: string | null; driveStatus: string | null }>();
+    const width = wide ? 'max-w-6xl' : 'max-w-3xl';
 
     return (
         <div lang="ja" className="min-h-dvh bg-muted/30">
             <Head title={title} />
             <header className="border-b bg-background">
-                <div className="mx-auto flex min-h-16 max-w-3xl items-center justify-between gap-4 px-4 sm:px-6">
+                <div className={`mx-auto flex min-h-16 items-center justify-between gap-4 px-4 sm:px-6 ${width}`}>
                     <nav aria-label="メインメニュー" className="flex items-center gap-4">
                         <Link
                             href="/tasks"
@@ -41,8 +44,11 @@ export function Workspace({ title, children }: Props) {
                     </Form>
                 </div>
             </header>
-            <main className="mx-auto grid max-w-3xl gap-6 px-4 py-8 sm:px-6 sm:py-12">
-                <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+            <main className={`mx-auto grid grid-cols-1 gap-6 px-4 py-8 sm:px-6 sm:py-12 ${width}`}>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+                    {action}
+                </div>
                 {props.status && (
                     <p role="status" className="rounded-lg border bg-card px-4 py-3 text-sm">
                         {props.status}
