@@ -26,7 +26,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, session: Session) -
         props! {
             tokens,
             newToken => new_token,
-            mcpUrl => url::to("/mcp"),
+            mcpUrl => url::to("/api/mcp"),
         },
     ))
 }

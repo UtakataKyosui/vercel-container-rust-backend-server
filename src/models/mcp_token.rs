@@ -3,7 +3,7 @@ use laravel::str;
 use laravel::time::Timestamp;
 use sha2::{Digest, Sha256};
 
-/// A bearer token for the remote MCP server; only its SHA-256 digest is stored.
+/// A bearer token for the MCP endpoint; only its SHA-256 digest is stored so it can be looked up.
 #[model]
 pub struct McpToken {
     pub id: u64,
@@ -23,7 +23,6 @@ impl McpToken {
         format!("mcp_{}", str::random(40))
     }
 
-    /// Must match `hashToken` in `mcp-server/auth.go`...
     pub fn hash(token: &str) -> String {
         Sha256::digest(token.as_bytes())
             .iter()
