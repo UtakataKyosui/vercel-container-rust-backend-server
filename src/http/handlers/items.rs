@@ -68,6 +68,12 @@ pub async fn store(
     Ok(redirect!(index))
 }
 
+pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Page> {
+    let item = Item::find_for_user(user.id, id).await?.resource();
+
+    Ok(inertia::render("Items/Show", props! { item }))
+}
+
 pub async fn edit(Authenticated(user): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Page> {
     let item = Item::find_for_user(user.id, id).await?.resource();
     let categories = Item::categories_for_user(user.id).await?;
