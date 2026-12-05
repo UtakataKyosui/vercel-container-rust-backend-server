@@ -36,6 +36,13 @@ export function Workspace({ title, action, wide = false, children }: Props) {
                         >
                             アイテム
                         </Link>
+                        <Link
+                            href="/mcp-tokens"
+                            aria-current={component === 'McpTokens/Index' ? 'page' : undefined}
+                            className="text-sm font-medium underline-offset-4 hover:underline aria-[current=page]:underline"
+                        >
+                            MCP
+                        </Link>
                     </nav>
                     <Form action="/logout" method="post">
                         {({ processing }) => (

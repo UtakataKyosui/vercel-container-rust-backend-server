@@ -13,8 +13,10 @@ name = "app"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 laravel-rust = { version = "0.2", features = ["database-postgres", "redis", "sqs"] }
 mimalloc = "0.1"
+rmcp = { version = "3.12.1", features = ["server", "transport-streamable-http-server", "macros"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros"] }
 tracing = "0.1"

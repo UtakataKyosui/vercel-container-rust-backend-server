@@ -34,6 +34,61 @@ To enable it for your OAuth client:
 - Add the `.../auth/calendar.events` scope under **Data Access** in Google Auth Platform. It is a sensitive scope, so a production app with external users needs Google's verification.
 - While the app's publishing status is **Testing**, only test users can consent, and Google expires their refresh tokens after 7 days. Users then connect again from the task page.
 
+## MCP server
+
+The app serves an [MCP](https://modelcontextprotocol.io) endpoint at `POST /api/mcp` with the official Rust SDK ([`rmcp`](https://crates.io/crates/rmcp)), so AI clients can read and edit a user's tasks and items. It runs in the same process and container as the web app.
+
+### Access tokens
+
+Each request carries `Authorization: Bearer <token>`. The token decides whose data the tools see, and tool arguments cannot name another user.
+
+- Open the **MCP** page (`/mcp-tokens`), enter a name, and issue a token. The token (starting with `mcp_`) is shown once.
+- The database stores only its SHA-256 digest. Tokens do not expire; choose **無効にする** to revoke one, and the next request with it gets `401`.
+- Each authenticated request updates `last_used_at`, which the page shows.
+
+Register the endpoint in Claude Code:
+
+```sh
+claude mcp add --transport http task-items https://<your-domain>/api/mcp \
+  --header "Authorization: Bearer mcp_..."
+```
+
+Keep tokens out of the repository. If Preview uses Vercel Authentication, Vercel blocks `/api/mcp` before the app sees it; use the production domain or add a Protection Bypass for Automation header. Laravel checks the request host against `APP_URL`, so point clients at the production domain or a Preview's branch URL, not a per-deployment URL.
+
+The endpoint is stateless (no `Mcp-Session-Id`) and answers each POST with JSON, so any instance can serve any request. Requests must send `Accept: application/json, text/event-stream`. rmcp's `Host` allowlist is disabled because the bearer token already authenticates the caller and the host differs per deployment.
+
+### Tools
+
+| Tool | Description |
+| --- | --- |
+| `list_tasks` | Tasks, newest first. `completed` filters by completion state |
+| `get_task` | One task with its prerequisite tasks and required items (quantity, prepared, stock) |
+| `create_task` | Creates a task. Give both or neither of `starts_at` / `ends_at` (RFC 3339 with an offset) |
+| `update_task` | Updates the title, schedule, or completion. Omitted fields are kept. `clear_schedule: true` removes the schedule |
+| `delete_task` | Deletes a task and its prerequisite and item links |
+| `list_items` | Items, newest first. Filters by exact `category` and case-insensitive `name` substring |
+| `get_item` | One item |
+| `create_item` | Creates an item (`name`, optional `description` / `category` / `stock`) |
+| `update_item` | Updates an item. Omitted fields are kept. `clear_description` / `clear_category` / `clear_stock` remove a value |
+| `delete_item` | Deletes an item with its image and task links |
+
+- Input follows the web forms: required titles and names up to 255 characters, descriptions up to 2000, categories up to 100, and stock from 0 to 1,000,000. Text is trimmed, blank optional text is stored as NULL, and categories are deduplicated and comma-joined. Times are stored and returned in UTC.
+- An unknown ID, or another user's, returns `task 12 not found` / `item 34 not found` as a tool error.
+- `update_task` with `completed` runs the same code as the web app's complete button (`src/actions/task_completion.rs`): completion is refused while prerequisites are incomplete, items are unprepared, or stock is short, and it consumes the stock of tracked items. Reopening restores that stock.
+- Item writes and stock changes sync to Google Drive when the user has connected it, as in the web app. A failed sync is logged and does not fail the tool.
+
+### Limitations
+
+- **Google Calendar**: editing a registered task does not update its event. Press the calendar button on the task's edit page to re-register it. After `clear_schedule`, the event stays outdated because the web app cannot register a task without a schedule.
+- **Deletion**: the web app has no delete. `delete_task` refuses tasks registered in Google Calendar, since their events would be orphaned. Deleting an item leaves its `item-<id>.json` / `item-<id>.jpg` in Google Drive.
+- **Images**: items report only `has_image`; images cannot be added or removed.
+- **Links**: prerequisite tasks and required items can be read with `get_task` but not added, removed, or marked prepared.
+
+### Follow-up work
+
+- **Edit prerequisite and required-item links (related to #7).** Add and remove prerequisite tasks, refusing self-links, cycles (same check as `Task::dependent_ids`), and duplicates. Add and remove required items and update their quantity and prepared state.
+- **OAuth authorization.** Static tokens only work with clients that let you set headers, such as Claude Code or Cursor. Clients that authorize in the browser, such as claude.ai custom connectors, need the MCP authorization spec (OAuth 2.1). Replace the token lookup in `src/http/handlers/mcp.rs` with access-token verification, serve `/.well-known/oauth-protected-resource`, and provide an authorization server backed by Google sign-in or an external IdP.
+
 ## Deploying to Vercel
 
 Vercel detects `Dockerfile.vercel` at the project root. The image runs the release binary with prebuilt Vite assets and listens on `PORT`, which defaults to `80`. [Vercel container deployment guide](https://vercel.com/kb/guide/docker)
